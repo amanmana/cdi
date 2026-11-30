@@ -1036,6 +1036,76 @@ export const JobRequestDetail: React.FC = () => {
   };
   const formatDate = formatDateDisplay;
 
+  // Dynamic Days Left pill badge for Project Timeline
+  const getDaysLeftBadge = (deadlineStr?: string, status?: string) => {
+    if (status === 'completed') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs shrink-0 whitespace-nowrap">
+          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+          Completed
+        </span>
+      );
+    }
+    if (!deadlineStr) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-bold text-slate-400 bg-slate-100 border border-slate-200 shrink-0 whitespace-nowrap">
+          No Deadline
+        </span>
+      );
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const targetDate = new Date(deadlineStr);
+    targetDate.setHours(0, 0, 0, 0);
+
+    if (isNaN(targetDate.getTime())) {
+      return null;
+    }
+
+    const diffMs = targetDate.getTime() - today.getTime();
+    const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+
+    if (diffDays < 0) {
+      const overdueDays = Math.abs(diffDays);
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs shrink-0 whitespace-nowrap animate-pulse">
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+          Overdue ({overdueDays} {overdueDays === 1 ? 'Day' : 'Days'})
+        </span>
+      );
+    } else if (diffDays === 0) {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-rose-600 text-white shadow-2xs shrink-0 whitespace-nowrap animate-bounce">
+          <AlertCircle className="w-2.5 h-2.5 text-white" />
+          Due Today!
+        </span>
+      );
+    } else if (diffDays <= 3) {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs shrink-0 whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" />
+          {diffDays} {diffDays === 1 ? 'Day' : 'Days'} Left
+        </span>
+      );
+    } else if (diffDays <= 7) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs shrink-0 whitespace-nowrap">
+          <Clock className="w-2.5 h-2.5 text-amber-600" />
+          {diffDays} Days Left
+        </span>
+      );
+    } else {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs shrink-0 whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          {diffDays} Days Left
+        </span>
+      );
+    }
+  };
+
   const isInterUnitJob = Boolean(
     request?.ticket_no?.startsWith('IU') ||
     request?.request_type === 'inter_unit' ||
@@ -4200,18 +4270,23 @@ export const JobRequestDetail: React.FC = () => {
               </div>
 
               {/* Deadline */}
-              <div className="flex items-center gap-3 bg-white/90 backdrop-blur-md p-3.5 rounded-2xl border border-rose-100 shadow-xs">
-                <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                  <AlertCircle className="w-5 h-5" />
+              <div className="flex items-center justify-between gap-2 bg-white/90 backdrop-blur-md p-3.5 rounded-2xl border border-rose-100 shadow-xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <AlertCircle className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-extrabold text-rose-400 uppercase tracking-wider block">
+                      DATELINE / DEADLINE
+                    </span>
+                    <span className="text-xs font-black text-rose-600 truncate block">
+                      {formatDateDisplay(request.deadline)}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[10px] font-extrabold text-rose-400 uppercase tracking-wider block">
-                    DATELINE / DEADLINE
-                  </span>
-                  <span className="text-xs font-extrabold text-rose-600">
-                    {formatDateDisplay(request.deadline)}
-                  </span>
-                </div>
+
+                {/* Days Left Dynamic Badge */}
+                {getDaysLeftBadge(request.deadline, request.status)}
               </div>
             </div>
           </div>
