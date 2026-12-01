@@ -1486,7 +1486,24 @@ jobRequestsRouter.post('/self-initiated', async (c) => {
   const user = c.get('user');
 
   try {
-    const { title, description, client_name, project_name, status, start_date, deadline, project_id, custom_fields_data, assigned_staff_ids, assigned_staff_id } = await c.req.json();
+    const {
+      title,
+      description,
+      client_name,
+      client_company,
+      client_sector,
+      client_division,
+      client_department,
+      applicant_organization,
+      project_name,
+      status,
+      start_date,
+      deadline,
+      project_id,
+      custom_fields_data,
+      assigned_staff_ids,
+      assigned_staff_id,
+    } = await c.req.json();
 
     if (!title || !title.trim()) {
       return c.json({ error: 'Work title is required.' }, 400);
@@ -1525,8 +1542,17 @@ jobRequestsRouter.post('/self-initiated', async (c) => {
       }
     }
 
+    const resolvedCompany = client_company || applicant_organization?.company || null;
+    const resolvedSector = client_sector || applicant_organization?.sector || null;
+    const resolvedDivision = client_division || applicant_organization?.division || null;
+    const resolvedDept = client_department || applicant_organization?.department || null;
+
+    const derivedOrgClient = resolvedDept
+      ? (resolvedCompany ? `${resolvedDept} (${resolvedCompany})` : resolvedDept)
+      : (resolvedCompany || '');
+
     const isMultipleOrOther = assignedStr !== user.id.toString();
-    const clientNameVal = client_name?.trim() || (isMultipleOrOther ? `Direct Unit Task (${user.name})` : `Self-Initiated (${user.name})`);
+    const clientNameVal = client_name?.trim() || derivedOrgClient || (isMultipleOrOther ? `Direct Unit Task (${user.name})` : `Self-Initiated (${user.name})`);
     const fullDescription = `${description || ''}${project_name ? `\n\n[PROJECT: ${project_name}]` : ''}`.trim();
 
     // Save typed client_name & project_name to user's custom presets if provided
@@ -1568,15 +1594,29 @@ jobRequestsRouter.post('/self-initiated', async (c) => {
       }
     }
 
-    let additionalDataObj: any = null;
+    let additionalDataObj: any = {
+      is_direct_task: true,
+    };
     if (custom_fields_data && typeof custom_fields_data === 'object' && Object.keys(custom_fields_data).length > 0) {
       additionalDataObj = {
+        ...additionalDataObj,
         ...custom_fields_data,
         custom_fields: custom_fields_data,
-        is_direct_task: true,
       };
     }
-    const additionalDataStr = additionalDataObj ? JSON.stringify(additionalDataObj) : null;
+    if (resolvedCompany || resolvedDept) {
+      additionalDataObj.client_company = resolvedCompany;
+      additionalDataObj.client_sector = resolvedSector;
+      additionalDataObj.client_division = resolvedDivision;
+      additionalDataObj.client_department = resolvedDept;
+      additionalDataObj.applicant_organization = {
+        company: resolvedCompany,
+        sector: resolvedSector,
+        division: resolvedDivision,
+        department: resolvedDept,
+      };
+    }
+    const additionalDataStr = JSON.stringify(additionalDataObj);
 
     const res = await db
       .prepare(

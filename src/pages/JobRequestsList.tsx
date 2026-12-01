@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Search, Trash2, Plus, X, UserCheck, Calendar, CheckCircle2, ArrowLeftRight, AlertCircle, FolderKanban, Sparkles, UserPlus, ChevronDown, Sliders, MessageSquare, Camera, Briefcase, Palette, Check } from 'lucide-react';
+import { OrgSelector, OrgSelection } from '../components/OrgSelector';
 
 export const JobRequestsList: React.FC = () => {
   const { token, user } = useAuth();
@@ -58,7 +59,12 @@ export const JobRequestsList: React.FC = () => {
   const [showSelfModal, setShowSelfModal] = useState(false);
   const [selfWorkNature, setSelfWorkNature] = useState<'deliverable' | 'operational'>('deliverable');
   const [selfTitle, setSelfTitle] = useState('');
-  const [selfClient, setSelfClient] = useState('');
+  const [selfOrgSelection, setSelfOrgSelection] = useState<OrgSelection>({
+    company: '',
+    sector: '',
+    division: '',
+    department: '',
+  });
   const [selfProject, setSelfProject] = useState('');
   const [selfProjectId, setSelfProjectId] = useState<string>('');
   const [selfStartDate, setSelfStartDate] = useState(new Date().toISOString().split('T')[0]);
@@ -87,7 +93,7 @@ export const JobRequestsList: React.FC = () => {
   const handleOpenDirectTaskModal = () => {
     setSelfWorkNature('deliverable');
     setSelfTitle('');
-    setSelfClient('');
+    setSelfOrgSelection({ company: '', sector: '', division: '', department: '' });
     setSelfProject('');
     setSelfProjectId('');
     setSelfDescription('');
@@ -296,13 +302,24 @@ export const JobRequestsList: React.FC = () => {
         ? { ...selfCustomFields, work_nature: 'operational_duty', is_operational_duty: true }
         : { ...selfCustomFields, work_nature: 'deliverable' };
 
+      const derivedClientName = selfOrgSelection.department
+        ? selfOrgSelection.company
+          ? `${selfOrgSelection.department} (${selfOrgSelection.company})`
+          : selfOrgSelection.department
+        : selfOrgSelection.company || '';
+
       const res = await fetch('/api/job-requests/self-initiated', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           title: selfTitle.trim(),
           description: selfDescription.trim(),
-          client_name: selfClient.trim(),
+          client_name: derivedClientName,
+          client_company: selfOrgSelection.company || null,
+          client_sector: selfOrgSelection.sector || null,
+          client_division: selfOrgSelection.division || null,
+          client_department: selfOrgSelection.department || null,
+          applicant_organization: selfOrgSelection.company ? selfOrgSelection : null,
           project_name: selfProject.trim(),
           project_id: selfProjectId ? Number(selfProjectId) : null,
           status: selfStatus,
@@ -317,7 +334,7 @@ export const JobRequestsList: React.FC = () => {
         setShowSelfModal(false);
         setSelfWorkNature('deliverable');
         setSelfTitle('');
-        setSelfClient('');
+        setSelfOrgSelection({ company: '', sector: '', division: '', department: '' });
         setSelfProject('');
         setSelfProjectId('');
         setSelfDescription('');
@@ -1447,71 +1464,48 @@ export const JobRequestsList: React.FC = () => {
                 />
               </div>
 
-              {/* 2 & 3. CLIENT & PROJECT (Smart Comboboxes with Saved Dropdowns) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
-                      CLIENT
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        fetchPresets();
-                        setPresetsTab('client');
-                        setShowManagePresetsModal(true);
-                      }}
-                      className="text-[10px] font-extrabold text-purple-600 hover:text-purple-800 hover:underline flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3 h-3 text-purple-500" /> Manage List
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    list="client-suggestions-list"
-                    placeholder="Type or select Client..."
-                    value={selfClient}
-                    onChange={(e) => setSelfClient(e.target.value)}
-                    className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
-                  />
-                  <datalist id="client-suggestions-list">
-                    {presetClients.map((c, idx) => (
-                      <option key={idx} value={c} />
-                    ))}
-                  </datalist>
-                </div>
+              {/* 2. APPLICANT ORGANIZATION & DEPARTMENT (Full 100% width like public form) */}
+              <div>
+                <OrgSelector
+                  value={selfOrgSelection}
+                  onChange={setSelfOrgSelection}
+                  required={false}
+                  title="Applicant Organization & Department"
+                  helperText="Specify official company, sector, division, and department for administrative routing"
+                />
+              </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
-                      PROJECT
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        fetchPresets();
-                        setPresetsTab('project');
-                        setShowManagePresetsModal(true);
-                      }}
-                      className="text-[10px] font-extrabold text-purple-600 hover:text-purple-800 hover:underline flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3 h-3 text-purple-500" /> Manage List
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    list="project-suggestions-list"
-                    placeholder="Type or select Project..."
-                    value={selfProject}
-                    onChange={(e) => setSelfProject(e.target.value)}
-                    className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
-                  />
-                  <datalist id="project-suggestions-list">
-                    {presetProjects.map((p, idx) => (
-                      <option key={idx} value={p} />
-                    ))}
-                  </datalist>
+              {/* 3. PROJECT (Smart Combobox with Saved Dropdown) */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                    PROJECT
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fetchPresets();
+                      setPresetsTab('project');
+                      setShowManagePresetsModal(true);
+                    }}
+                    className="text-[10px] font-extrabold text-purple-600 hover:text-purple-800 hover:underline flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3 h-3 text-purple-500" /> Manage List
+                  </button>
                 </div>
+                <input
+                  type="text"
+                  list="project-suggestions-list"
+                  placeholder="Type or select Project..."
+                  value={selfProject}
+                  onChange={(e) => setSelfProject(e.target.value)}
+                  className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
+                />
+                <datalist id="project-suggestions-list">
+                  {presetProjects.map((p, idx) => (
+                    <option key={idx} value={p} />
+                  ))}
+                </datalist>
               </div>
 
               {/* TIE/LINK TO MEGA PROJECT (Optional) */}
