@@ -2605,23 +2605,23 @@ export const JobRequestDetail: React.FC = () => {
                             {/* Subtle Ambient Corner Glow */}
                             <div className={`absolute -top-10 -right-10 w-28 h-28 rounded-full blur-2xl pointer-events-none ${theme.backGlow}`} />
 
-                            {/* Mini Staff Header */}
-                            <div className="relative z-10 flex items-center justify-between gap-2 border-b border-white/15 pb-2 shrink-0">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className={`w-6 h-6 rounded-full border font-black text-[10px] flex items-center justify-center overflow-hidden shrink-0 ${theme.backAvatarBg}`}>
-                                  {s.avatar_url ? (
-                                    <img src={s.avatar_url} alt={s.name} className="w-full h-full object-cover" />
-                                  ) : (
-                                    <span>{s.name.charAt(0).toUpperCase()}</span>
-                                  )}
-                                </div>
-                                <span className="text-xs font-extrabold text-white truncate">
-                                  {s.name}
-                                </span>
+                            {/* Mini Staff Header (Spacious stacked layout so full name is never squeezed) */}
+                            <div className="relative z-10 flex items-center gap-2 border-b border-white/15 pb-2 shrink-0">
+                              <div className={`w-7 h-7 rounded-full border font-black text-[10px] flex items-center justify-center overflow-hidden shrink-0 ${theme.backAvatarBg}`}>
+                                {s.avatar_url ? (
+                                  <img src={s.avatar_url} alt={s.name} className="w-full h-full object-cover" />
+                                ) : (
+                                  <span>{s.name.charAt(0).toUpperCase()}</span>
+                                )}
                               </div>
-                              <span className={`text-[8.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${theme.backBadge}`}>
-                                TASK BRIEF
-                              </span>
+                              <div className="min-w-0 flex-1 leading-tight">
+                                <div className="text-xs font-extrabold text-white truncate" title={s.name}>
+                                  {s.name}
+                                </div>
+                                <div className={`text-[8.5px] font-black uppercase tracking-wider truncate mt-0.5 ${theme.backUnitText}`}>
+                                  TASK BRIEF
+                                </div>
+                              </div>
                             </div>
 
                             {/* Scrollable Full Untruncated Assigned Task */}
