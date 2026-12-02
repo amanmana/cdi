@@ -300,8 +300,9 @@ export const JobRequestsList: React.FC = () => {
 
     setSubmittingSelf(true);
     try {
-      const payloadCustomFields = selfWorkNature === 'operational'
-        ? { ...selfCustomFields, work_nature: 'operational_duty', is_operational_duty: true }
+      const isOperational = selfWorkNature === 'operational';
+      const payloadCustomFields = isOperational
+        ? { work_nature: 'operational_duty', is_operational_duty: true }
         : { ...selfCustomFields, work_nature: 'deliverable' };
 
       const derivedClientName = selfOrgSelection.department
@@ -310,7 +311,7 @@ export const JobRequestsList: React.FC = () => {
           : selfOrgSelection.department
         : selfOrgSelection.company || '';
 
-      const finalClientName = selfClientName.trim() || derivedClientName;
+      const finalClientName = isOperational ? '' : (selfClientName.trim() || derivedClientName);
 
       const res = await fetch('/api/job-requests/self-initiated', {
         method: 'POST',
@@ -319,18 +320,20 @@ export const JobRequestsList: React.FC = () => {
           title: selfTitle.trim(),
           description: selfDescription.trim(),
           client_name: finalClientName,
-          client_company: selfOrgSelection.company || null,
-          client_sector: selfOrgSelection.sector || null,
-          client_division: selfOrgSelection.division || null,
-          client_department: selfOrgSelection.department || null,
-          applicant_organization: selfOrgSelection.company ? selfOrgSelection : null,
-          project_name: selfProject.trim(),
-          project_id: selfProjectId ? Number(selfProjectId) : null,
+          client_company: isOperational ? null : (selfOrgSelection.company || null),
+          client_sector: isOperational ? null : (selfOrgSelection.sector || null),
+          client_division: isOperational ? null : (selfOrgSelection.division || null),
+          client_department: isOperational ? null : (selfOrgSelection.department || null),
+          applicant_organization: !isOperational && selfOrgSelection.company ? selfOrgSelection : null,
+          project_name: isOperational ? '' : selfProject.trim(),
+          project_id: !isOperational && selfProjectId ? Number(selfProjectId) : null,
           status: selfStatus,
           start_date: selfStartDate,
           deadline: selfDeadline || selfStartDate || null,
           custom_fields_data: payloadCustomFields,
-          assigned_staff_ids: selfAssigneeIds.length > 0 ? selfAssigneeIds : (user?.id ? [Number(user.id)] : []),
+          assigned_staff_ids: isOperational
+            ? (user?.id ? [Number(user.id)] : [])
+            : (selfAssigneeIds.length > 0 ? selfAssigneeIds : (user?.id ? [Number(user.id)] : [])),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1469,193 +1472,7 @@ export const JobRequestsList: React.FC = () => {
                 />
               </div>
 
-              {/* 2. CLIENT NAME (Smart Combobox with Saved Dropdown) */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
-                    CLIENT NAME
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      fetchPresets();
-                      setPresetsTab('client');
-                      setShowManagePresetsModal(true);
-                    }}
-                    className="text-[10px] font-extrabold text-purple-600 hover:text-purple-800 hover:underline flex items-center gap-1"
-                  >
-                    <Trash2 className="w-3 h-3 text-purple-500" /> Manage List
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  list="client-suggestions-list"
-                  placeholder="e.g., En. Ahmad / Requestor Name..."
-                  value={selfClientName}
-                  onChange={(e) => setSelfClientName(e.target.value)}
-                  className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
-                />
-                <datalist id="client-suggestions-list">
-                  {presetClients.map((c, idx) => (
-                    <option key={idx} value={c} />
-                  ))}
-                </datalist>
-              </div>
-
-              {/* 3. APPLICANT ORGANIZATION & DEPARTMENT (Full 100% width like public form) */}
-              <div>
-                <OrgSelector
-                  value={selfOrgSelection}
-                  onChange={setSelfOrgSelection}
-                  required={false}
-                  title="Applicant Organization & Department"
-                  helperText="Specify official company, sector, division, and department for administrative routing"
-                />
-              </div>
-
-              {/* 3. PROJECT (Smart Combobox with Saved Dropdown) */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
-                    PROJECT
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      fetchPresets();
-                      setPresetsTab('project');
-                      setShowManagePresetsModal(true);
-                    }}
-                    className="text-[10px] font-extrabold text-purple-600 hover:text-purple-800 hover:underline flex items-center gap-1"
-                  >
-                    <Trash2 className="w-3 h-3 text-purple-500" /> Manage List
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  list="project-suggestions-list"
-                  placeholder="Type or select Project..."
-                  value={selfProject}
-                  onChange={(e) => setSelfProject(e.target.value)}
-                  className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
-                />
-                <datalist id="project-suggestions-list">
-                  {presetProjects.map((p, idx) => (
-                    <option key={idx} value={p} />
-                  ))}
-                </datalist>
-              </div>
-
-              {/* TIE/LINK TO MEGA PROJECT (Optional) */}
-              <div>
-                <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                  <span>LINK TO MEGA PROJECT (OPTIONAL)</span>
-                  <span className="text-[10px] text-purple-600 font-extrabold lowercase">contributes to collective progress</span>
-                </label>
-                <select
-                  value={selfProjectId}
-                  onChange={(e) => setSelfProjectId(e.target.value)}
-                  className="select select-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
-                >
-                  <option value="">-- None (Standalone Unit Work) --</option>
-                  {megaProjectsList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      #{p.code} — {p.title} ({p.status.toUpperCase()})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* ASSIGN TEAM MEMBERS (MULTI-SELECT FOR HEAD UNIT & MANAGERS) */}
-              {(user?.is_unit_head || user?.role === 'manager' || user?.is_acting_manager || user?.role === 'admin') && (
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
-                      ASSIGN TEAM MEMBERS <span className="text-purple-600 font-extrabold lowercase">({selfAssigneeIds.length} selected)</span>
-                    </label>
-                    <span className="text-[10px] text-slate-400 font-medium">Select 1 or more staff</span>
-                  </div>
-
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-                    <div className="flex flex-wrap gap-2">
-                      {/* Myself */}
-                      {(() => {
-                        const myId = Number(user?.id);
-                        const isSelected = selfAssigneeIds.includes(myId);
-                        return (
-                          <label
-                            key={myId}
-                            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
-                              isSelected
-                                ? 'bg-purple-600 text-white border-purple-600 shadow-sm shadow-purple-500/20'
-                                : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelfAssigneeIds([...selfAssigneeIds, myId]);
-                                } else {
-                                  setSelfAssigneeIds(selfAssigneeIds.filter((id) => id !== myId));
-                                }
-                              }}
-                              className="checkbox checkbox-xs rounded checkbox-primary"
-                            />
-                            <span>Myself ({user?.name})</span>
-                          </label>
-                        );
-                      })()}
-
-                      {/* Department / Unit Staff */}
-                      {unitStaffList
-                        .filter((s: any) => Number(s.id) !== Number(user?.id))
-                        .map((s: any) => {
-                          const sId = Number(s.id);
-                          const isSelected = selfAssigneeIds.includes(sId);
-                          return (
-                            <label
-                              key={sId}
-                              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
-                                isSelected
-                                  ? 'bg-purple-600 text-white border-purple-600 shadow-sm shadow-purple-500/20'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={(e) => {
-                                  if (e.target.checked) {
-                                    setSelfAssigneeIds([...selfAssigneeIds, sId]);
-                                  } else {
-                                    setSelfAssigneeIds(selfAssigneeIds.filter((id) => id !== sId));
-                                  }
-                                }}
-                                className="checkbox checkbox-xs rounded checkbox-primary"
-                              />
-                              <div className={`w-5 h-5 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-bold ${
-                                isSelected ? 'bg-purple-700 text-white' : 'bg-slate-100 text-purple-700 border border-slate-200'
-                              }`}>
-                                {s.avatar_url ? (
-                                  <img src={s.avatar_url} alt={s.name} className="w-full h-full object-cover" />
-                                ) : (
-                                  s.name ? s.name.charAt(0).toUpperCase() : '?'
-                                )}
-                              </div>
-                              <span>
-                                {s.name} {s.unit ? `(${s.unit})` : ''} {Boolean(s.is_unit_head) ? '★' : ''}
-                              </span>
-                            </label>
-                          );
-                        })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 4, 5 & 6. EXECUTION DATE, DATELINE / DEADLINE & TASK STATUS */}
+              {/* 2. EXECUTION DATE, DATELINE / DEADLINE & TASK STATUS */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
@@ -1702,13 +1519,13 @@ export const JobRequestsList: React.FC = () => {
                 </div>
               </div>
 
-              {/* WORK NATURE / ACTIVITY CLASSIFICATION (Pilihan 1: Creative Output vs Operational & Official Duty) */}
+              {/* 3. WORK CLASSIFICATION & NATURE (Creative Output vs Operational & Official Duty) */}
               <div>
                 <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
                   WORK CLASSIFICATION & NATURE
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {/* Option 1: Creative Output */}
+                  {/* Option A: Creative Output */}
                   <button
                     type="button"
                     onClick={() => setSelfWorkNature('deliverable')}
@@ -1742,7 +1559,7 @@ export const JobRequestsList: React.FC = () => {
                     )}
                   </button>
 
-                  {/* Option 2: Operational & Official Duty */}
+                  {/* Option B: Operational & Official Duty */}
                   <button
                     type="button"
                     onClick={() => setSelfWorkNature('operational')}
@@ -1778,7 +1595,198 @@ export const JobRequestsList: React.FC = () => {
                 </div>
               </div>
 
-              {/* Dynamic Unit Internal Custom Fields (Universal for All Units) */}
+              {/* GROUP A: CREATIVE OUTPUT FIELDS */}
+              {selfWorkNature === 'deliverable' && (
+                <>
+                  {/* A1. CLIENT NAME (Smart Combobox with Saved Dropdown) */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                        CLIENT NAME
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          fetchPresets();
+                          setPresetsTab('client');
+                          setShowManagePresetsModal(true);
+                        }}
+                        className="text-[10px] font-extrabold text-purple-600 hover:text-purple-800 hover:underline flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3 h-3 text-purple-500" /> Manage List
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      list="client-suggestions-list"
+                      placeholder="e.g., En. Ahmad / Requestor Name..."
+                      value={selfClientName}
+                      onChange={(e) => setSelfClientName(e.target.value)}
+                      className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
+                    />
+                    <datalist id="client-suggestions-list">
+                      {presetClients.map((c, idx) => (
+                        <option key={idx} value={c} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  {/* A2. APPLICANT ORGANIZATION & DEPARTMENT */}
+                  <div>
+                    <OrgSelector
+                      value={selfOrgSelection}
+                      onChange={setSelfOrgSelection}
+                      required={false}
+                      title="Applicant Organization & Department"
+                      helperText="Specify official company, sector, division, and department for administrative routing"
+                    />
+                  </div>
+
+                  {/* A3. PROJECT (Smart Combobox with Saved Dropdown) */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                        PROJECT
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          fetchPresets();
+                          setPresetsTab('project');
+                          setShowManagePresetsModal(true);
+                        }}
+                        className="text-[10px] font-extrabold text-purple-600 hover:text-purple-800 hover:underline flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3 h-3 text-purple-500" /> Manage List
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      list="project-suggestions-list"
+                      placeholder="Type or select Project..."
+                      value={selfProject}
+                      onChange={(e) => setSelfProject(e.target.value)}
+                      className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
+                    />
+                    <datalist id="project-suggestions-list">
+                      {presetProjects.map((p, idx) => (
+                        <option key={idx} value={p} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  {/* A4. LINK TO MEGA PROJECT (OPTIONAL) */}
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span>LINK TO MEGA PROJECT (OPTIONAL)</span>
+                      <span className="text-[10px] text-purple-600 font-extrabold lowercase">contributes to collective progress</span>
+                    </label>
+                    <select
+                      value={selfProjectId}
+                      onChange={(e) => setSelfProjectId(e.target.value)}
+                      className="select select-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
+                    >
+                      <option value="">-- None (Standalone Unit Work) --</option>
+                      {megaProjectsList.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          #{p.code} — {p.title} ({p.status.toUpperCase()})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* A5. ASSIGN TEAM MEMBERS (MULTI-SELECT FOR HEAD UNIT & MANAGERS) */}
+                  {(user?.is_unit_head || user?.role === 'manager' || user?.is_acting_manager || user?.role === 'admin') && (
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                          ASSIGN TEAM MEMBERS <span className="text-purple-600 font-extrabold lowercase">({selfAssigneeIds.length} selected)</span>
+                        </label>
+                        <span className="text-[10px] text-slate-400 font-medium">Select 1 or more staff</span>
+                      </div>
+
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                        <div className="flex flex-wrap gap-2">
+                          {/* Myself */}
+                          {(() => {
+                            const myId = Number(user?.id);
+                            const isSelected = selfAssigneeIds.includes(myId);
+                            return (
+                              <label
+                                key={myId}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                                  isSelected
+                                    ? 'bg-purple-600 text-white border-purple-600 shadow-sm shadow-purple-500/20'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelfAssigneeIds([...selfAssigneeIds, myId]);
+                                    } else {
+                                      setSelfAssigneeIds(selfAssigneeIds.filter((id) => id !== myId));
+                                    }
+                                  }}
+                                  className="checkbox checkbox-xs rounded checkbox-primary"
+                                />
+                                <span>Myself ({user?.name})</span>
+                              </label>
+                            );
+                          })()}
+
+                          {/* Department / Unit Staff */}
+                          {unitStaffList
+                            .filter((s: any) => Number(s.id) !== Number(user?.id))
+                            .map((s: any) => {
+                              const sId = Number(s.id);
+                              const isSelected = selfAssigneeIds.includes(sId);
+                              return (
+                                <label
+                                  key={sId}
+                                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                                    isSelected
+                                      ? 'bg-purple-600 text-white border-purple-600 shadow-sm shadow-purple-500/20'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={(e) => {
+                                      if (e.target.checked) {
+                                        setSelfAssigneeIds([...selfAssigneeIds, sId]);
+                                      } else {
+                                        setSelfAssigneeIds(selfAssigneeIds.filter((id) => id !== sId));
+                                      }
+                                    }}
+                                    className="checkbox checkbox-xs rounded checkbox-primary"
+                                  />
+                                  <div className={`w-5 h-5 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-bold ${
+                                    isSelected ? 'bg-purple-700 text-white' : 'bg-slate-100 text-purple-700 border border-slate-200'
+                                  }`}>
+                                    {s.avatar_url ? (
+                                      <img src={s.avatar_url} alt={s.name} className="w-full h-full object-cover" />
+                                    ) : (
+                                      s.name ? s.name.charAt(0).toUpperCase() : '?'
+                                    )}
+                                  </div>
+                                  <span>
+                                    {s.name} {s.unit ? `(${s.unit})` : ''} {Boolean(s.is_unit_head) ? '★' : ''}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* A6. Dynamic Unit Internal Custom Fields (Universal for All Units) */}
               {selfWorkNature === 'deliverable' && unitInternalFields.length > 0 && (
                 <div className="p-4 rounded-2xl bg-purple-50/60 border border-purple-100 space-y-3">
                   <div className="flex items-center justify-between border-b border-purple-200/60 pb-2">
