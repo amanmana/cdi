@@ -67,22 +67,26 @@ directorRouter.get('/stats', async (c) => {
     const unitBreakdown = await Promise.all(
       unitList.map(async (u) => {
         // Build unit matching condition for single-unit and multi-unit projects
+        // Use INSTR() instead of LIKE '%...%' to avoid SQLite/D1 50-byte LIKE pattern length limit
+        // (e.g. long unit names like "Content, PR & Media Management")
         const isGraphicWeb = u.id === 5 || u.name.toLowerCase().includes('graphic');
-        const patternUnit = `%${u.name}%`;
-        const patternTargetId = `%"target_unit_id":${u.id}%`;
-        const patternTargetIdStr = `%"target_unit_id":"${u.id}"%`;
-        const patternTargetName = `%"target_unit_name":"${u.name}"%`;
+        const needleUnit = u.name.toLowerCase();
+        const needleTargetId = `"target_unit_id":${u.id}`;
+        const needleTargetIdStr = `"target_unit_id":"${u.id}"`;
+        const needleTargetName = `"target_unit_name":"${u.name}"`.toLowerCase();
+        const needleUnitAssignmentKey = `"${u.name}":{`.toLowerCase();
 
         const unitFilterSql = ` AND (
           unit_id = ? 
-          OR unit = ? 
-          OR unit LIKE ? 
-          OR additional_data LIKE ? 
-          OR additional_data LIKE ? 
-          OR additional_data LIKE ?
-          ${isGraphicWeb ? "OR unit = 'Graphic' OR unit LIKE '%Graphic%'" : ''}
+          OR LOWER(COALESCE(unit, '')) = ? 
+          OR INSTR(LOWER(COALESCE(unit, '')), ?) > 0
+          OR INSTR(COALESCE(additional_data, ''), ?) > 0
+          OR INSTR(COALESCE(additional_data, ''), ?) > 0
+          OR INSTR(LOWER(COALESCE(additional_data, '')), ?) > 0
+          OR INSTR(LOWER(COALESCE(additional_data, '')), ?) > 0
+          ${isGraphicWeb ? "OR LOWER(COALESCE(unit, '')) = 'graphic' OR INSTR(LOWER(COALESCE(unit, '')), 'graphic') > 0" : ''}
         )`;
-        const unitBinds = [u.id, u.name, patternUnit, patternTargetId, patternTargetIdStr, patternTargetName];
+        const unitBinds = [u.id, needleUnit, needleUnit, needleTargetId, needleTargetIdStr, needleTargetName, needleUnitAssignmentKey];
 
         const statsSql = `
           SELECT 
@@ -413,24 +417,27 @@ directorRouter.get('/projects', async (c) => {
 
     if (unitRow) {
       const isGraphicWeb = unitRow.id === 5 || unitRow.name.toLowerCase().includes('graphic');
-      const patternUnit = `%${unitRow.name}%`;
-      const patternTargetId = `%"target_unit_id":${unitRow.id}%`;
-      const patternTargetIdStr = `%"target_unit_id":"${unitRow.id}"%`;
-      const patternTargetName = `%"target_unit_name":"${unitRow.name}"%`;
+      const needleUnit = unitRow.name.toLowerCase();
+      const needleTargetId = `"target_unit_id":${unitRow.id}`;
+      const needleTargetIdStr = `"target_unit_id":"${unitRow.id}"`;
+      const needleTargetName = `"target_unit_name":"${unitRow.name}"`.toLowerCase();
+      const needleUnitAssignmentKey = `"${unitRow.name}":{`.toLowerCase();
 
       query += ` AND (
         j.unit_id = ? 
-        OR j.unit = ? 
-        OR j.unit LIKE ? 
-        OR j.additional_data LIKE ? 
-        OR j.additional_data LIKE ? 
-        OR j.additional_data LIKE ?
-        ${isGraphicWeb ? "OR j.unit = 'Graphic' OR j.unit LIKE '%Graphic%'" : ''}
+        OR LOWER(COALESCE(j.unit, '')) = ? 
+        OR INSTR(LOWER(COALESCE(j.unit, '')), ?) > 0
+        OR INSTR(COALESCE(j.additional_data, ''), ?) > 0
+        OR INSTR(COALESCE(j.additional_data, ''), ?) > 0
+        OR INSTR(LOWER(COALESCE(j.additional_data, '')), ?) > 0
+        OR INSTR(LOWER(COALESCE(j.additional_data, '')), ?) > 0
+        ${isGraphicWeb ? "OR LOWER(COALESCE(j.unit, '')) = 'graphic' OR INSTR(LOWER(COALESCE(j.unit, '')), 'graphic') > 0" : ''}
       )`;
-      params.push(unitRow.id, unitRow.name, patternUnit, patternTargetId, patternTargetIdStr, patternTargetName);
+      params.push(unitRow.id, needleUnit, needleUnit, needleTargetId, needleTargetIdStr, needleTargetName, needleUnitAssignmentKey);
     } else {
-      query += ` AND (j.unit = ? OR un.name = ? OR j.unit LIKE ?)`;
-      params.push(unit, unit, `%${unit}%`);
+      const needleUnit = unit.toLowerCase();
+      query += ` AND (LOWER(COALESCE(j.unit, '')) = ? OR LOWER(COALESCE(un.name, '')) = ? OR INSTR(LOWER(COALESCE(j.unit, '')), ?) > 0)`;
+      params.push(needleUnit, needleUnit, needleUnit);
     }
   }
 
@@ -472,9 +479,13 @@ directorRouter.get('/projects', async (c) => {
   }
 
   if (search && search.trim()) {
-    query += ` AND (j.ticket_no LIKE ? OR j.title LIKE ? OR j.client_name LIKE ?)`;
-    const searchPattern = `%${search.trim()}%`;
-    params.push(searchPattern, searchPattern, searchPattern);
+    query += ` AND (
+      INSTR(LOWER(COALESCE(j.ticket_no, '')), ?) > 0
+      OR INSTR(LOWER(COALESCE(j.title, '')), ?) > 0
+      OR INSTR(LOWER(COALESCE(j.client_name, '')), ?) > 0
+    )`;
+    const searchNeedle = search.trim().toLowerCase();
+    params.push(searchNeedle, searchNeedle, searchNeedle);
   }
 
   query += ` ORDER BY j.created_at DESC`;
