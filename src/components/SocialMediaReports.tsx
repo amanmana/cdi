@@ -1583,13 +1583,14 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                   // Coordinate specifications for 1000 x 410 viewBox
                   const svgWidth = 1000;
                   const svgHeight = 410;
-                  const plotX = 65;
-                  const plotRight = 780;
-                  const plotWidth = plotRight - plotX; // 715px
+                  const plotX = 60;
+                  const plotRight = 740;
+                  const plotWidth = plotRight - plotX; // 680px
                   const plotTop = 35;
                   const plotBottom = 370;
                   const plotHeight = plotBottom - plotTop; // 335px
-                  const monthSlotWidth = plotWidth / 12; // ~59.58px per month
+                  const monthSlotWidth = plotWidth / 12; // ~56.67px per month
+                  const svgFontFamily = "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 
                   const { yMax, ticks } = yAxisConfig;
 
@@ -1621,7 +1622,10 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                               x={plotX - 12}
                               y={yPos + 4}
                               textAnchor="end"
-                              className="text-[11px] font-semibold fill-slate-500"
+                              fontFamily={svgFontFamily}
+                              fontSize="11"
+                              fontWeight="600"
+                              fill="#64748b"
                             >
                               {tickVal}
                             </text>
@@ -1666,7 +1670,11 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                               x={slotCenterX}
                               y={plotBottom + 20}
                               textAnchor="middle"
-                              className="text-[10px] font-extrabold fill-slate-700 tracking-wider uppercase"
+                              fontFamily={svgFontFamily}
+                              fontSize="10"
+                              fontWeight="800"
+                              fill="#334155"
+                              letterSpacing="0.05em"
                             >
                               {shortMonth}
                             </text>
@@ -1674,7 +1682,7 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                             {/* --- BARS RENDERING: CLUSTERED MODE --- */}
                             {chartStyle === 'clustered' && (() => {
                               const numPillars = allPillars.length;
-                              const clusterWidth = Math.min(monthSlotWidth * 0.88, 52);
+                              const clusterWidth = Math.min(monthSlotWidth * 0.88, 48);
                               const barWidth = Math.max(clusterWidth / numPillars, 5);
                               const groupStartX = slotCenterX - (numPillars * barWidth) / 2;
 
@@ -1691,7 +1699,7 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                                   <g
                                     key={p}
                                     className="cursor-pointer transition-opacity hover:opacity-85"
-                                    onMouseEnter={(e) => {
+                                    onMouseEnter={() => {
                                       setHoveredChartPoint({
                                         pillar: p,
                                         month: mName,
@@ -1718,7 +1726,10 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                                       x={barX + (barWidth - 1) / 2}
                                       y={barY - 4}
                                       textAnchor="middle"
-                                      className="text-[9px] font-black fill-slate-800"
+                                      fontFamily={svgFontFamily}
+                                      fontSize="9"
+                                      fontWeight="800"
+                                      fill="#1e293b"
                                     >
                                       {val}
                                     </text>
@@ -1773,7 +1784,11 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                                             x={slotCenterX}
                                             y={segY + segHeight / 2 + 3}
                                             textAnchor="middle"
-                                            className="text-[9px] font-black fill-white pointer-events-none"
+                                            fontFamily={svgFontFamily}
+                                            fontSize="9"
+                                            fontWeight="800"
+                                            fill="#ffffff"
+                                            className="pointer-events-none"
                                           >
                                             {val}
                                           </text>
@@ -1788,7 +1803,10 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                                       x={slotCenterX}
                                       y={accumY - 5}
                                       textAnchor="middle"
-                                      className="text-[10px] font-black fill-slate-800"
+                                      fontFamily={svgFontFamily}
+                                      fontSize="10"
+                                      fontWeight="800"
+                                      fill="#1e293b"
                                     >
                                       {monthTotal}
                                     </text>
@@ -1810,60 +1828,80 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                         strokeWidth={1.5}
                       />
 
-                      {/* 5. Right-Side Vertical Legend (Exact Excel Replica) */}
-                      <g transform={`translate(${plotRight + 25}, ${plotTop})`}>
+                      {/* 5. Right-Side Vertical Legend (Spacious layout with explicit SVG typography for crisp PDF export) */}
+                      <g transform={`translate(${plotRight + 22}, ${plotTop})`}>
                         {/* Legend Background Box */}
                         <rect
                           x={0}
                           y={-10}
-                          width={180}
-                          height={Math.max(allPillars.length * 28 + 35, 140)}
+                          width={230}
+                          height={Math.max(allPillars.length * 28 + 38, 148)}
                           fill="#f8fafc"
                           stroke="#e2e8f0"
                           strokeWidth={1}
-                          rx={8}
+                          rx={10}
                         />
 
                         {/* Legend Header */}
                         <text
-                          x={12}
-                          y={12}
-                          className="text-[10px] font-black fill-slate-500 uppercase tracking-wider"
+                          x={14}
+                          y={14}
+                          fontFamily={svgFontFamily}
+                          fontSize="10"
+                          fontWeight="800"
+                          fill="#64748b"
+                          letterSpacing="0.06em"
                         >
-                          Strategic Pillars
+                          STRATEGIC PILLARS
                         </text>
+
+                        {/* Subtle Divider */}
+                        <line
+                          x1={14}
+                          y1={22}
+                          x2={216}
+                          y2={22}
+                          stroke="#e2e8f0"
+                          strokeWidth={1}
+                        />
 
                         {/* Legend Items */}
                         {allPillars.map((p, pIdx) => {
                           const color = PILLAR_COLORS[p.toLowerCase()] || COLOR_PALETTE[pIdx % COLOR_PALETTE.length];
-                          const itemY = 32 + pIdx * 25;
+                          const itemY = 42 + pIdx * 28;
                           const totalForPillar = pillarsMatrix.rowTotals[p] || 0;
 
                           return (
                             <g key={p} className="select-none cursor-default">
                               {/* Color Box */}
                               <rect
-                                x={12}
+                                x={14}
                                 y={itemY - 9}
                                 width={11}
                                 height={11}
-                                rx={2}
+                                rx={2.5}
                                 fill={color.fill}
                               />
-                              {/* Pillar Label (truncated if long) */}
+                              {/* Pillar Label (explicit fontSize/fill so PDF never overflows or overlaps count) */}
                               <text
-                                x={30}
+                                x={33}
                                 y={itemY}
-                                className="text-[10.5px] font-semibold fill-slate-700"
+                                fontFamily={svgFontFamily}
+                                fontSize="11"
+                                fontWeight="600"
+                                fill="#334155"
                               >
-                                {p.length > 18 ? `${p.slice(0, 17)}…` : p}
+                                {p.length > 23 ? `${p.slice(0, 22)}…` : p}
                               </text>
                               {/* Pillar Total Count */}
                               <text
-                                x={168}
+                                x={216}
                                 y={itemY}
                                 textAnchor="end"
-                                className="text-[10px] font-black fill-slate-400"
+                                fontFamily={svgFontFamily}
+                                fontSize="11"
+                                fontWeight="800"
+                                fill="#475569"
                               >
                                 {totalForPillar}
                               </text>
