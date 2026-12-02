@@ -1110,16 +1110,6 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
             <Download className="w-4 h-4 text-slate-500" />
             <span>Export CSV</span>
           </button>
-
-          {/* Print / PDF */}
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="btn btn-sm bg-indigo-600 hover:bg-indigo-700 text-white border-none rounded-xl font-extrabold text-xs h-10 px-4 shadow-md shadow-indigo-600/20 flex items-center gap-1.5"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Print / PDF</span>
-          </button>
         </div>
       </div>
 
