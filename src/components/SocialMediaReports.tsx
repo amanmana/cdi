@@ -25,6 +25,7 @@ interface SocialMediaReportsProps {
   user: any;
   currentUnit: string;
   allUsers?: any[];
+  unitFormSchema?: any[];
 }
 
 const MONTH_NAMES = [
@@ -47,25 +48,24 @@ const MONTH_SHORT = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
-const CANONICAL_PILLARS = [
-  'Innovation highlights',
+// Fallback lists used only if unit form_schema has no Pillar/Platform options configured
+const FALLBACK_PILLARS = [
+  'Innovation Highlights',
   'Thought leadership',
   'Community',
   'Edutainment',
-  'Employee advocacy',
-  'Engagement',
+  'Employee Advocacy',
 ];
 
-const CANONICAL_PLATFORMS = [
+const FALLBACK_PLATFORMS = [
   'Instagram',
   'Tiktok',
   'Facebook',
   'Facebook Repost',
   'LinkedIn',
   'LinkedIn Repost',
-  'Threads',
   'Youtube',
-  'Twitter',
+  'Thread',
 ];
 
 const PILLAR_COLORS: Record<string, { bg: string; fill: string; border: string; text: string }> = {
@@ -92,21 +92,52 @@ const COLOR_PALETTE = [
   { bg: 'bg-indigo-600', fill: '#4f46e5', border: 'border-indigo-700', text: 'text-indigo-700' },
 ];
 
-const normalizePlatform = (raw: string): string => {
+const normalizePlatform = (raw: string, activeSchemaPlatforms: string[] = FALLBACK_PLATFORMS): string => {
   const clean = raw.trim();
-  const lower = clean.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (lower.includes('linke') && lower.includes('repost')) return 'LinkedIn Repost';
-  if (lower.includes('linke')) return 'LinkedIn';
-  if (lower.includes('face') && lower.includes('repost')) return 'Facebook Repost';
-  if (lower.includes('face')) return 'Facebook';
-  if (lower.includes('insta')) return 'Instagram';
-  if (lower.includes('tik')) return 'Tiktok';
-  if (lower.includes('you')) return 'Youtube';
-  if (lower.includes('thread')) return 'Threads';
-  if (lower.includes('twit') || lower === 'x') return 'Twitter';
+  if (!clean) return '';
 
-  const match = CANONICAL_PLATFORMS.find((cp) => cp.toLowerCase() === clean.toLowerCase());
-  return match || clean;
+  // 1. Exact case-insensitive match against active form schema options
+  const exactMatch = activeSchemaPlatforms.find((cp) => cp.toLowerCase() === clean.toLowerCase());
+  if (exactMatch) return exactMatch;
+
+  // 2. Fuzzy alias matching — always prefer the exact label defined in activeSchemaPlatforms if present
+  const lower = clean.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const findInSchema = (predicate: (cLower: string) => boolean, fallback: string) => {
+    const schemaMatch = activeSchemaPlatforms.find((cp) =>
+      predicate(cp.toLowerCase().replace(/[^a-z0-9]/g, ''))
+    );
+    return schemaMatch || fallback;
+  };
+
+  if (lower.includes('linke') && lower.includes('repost')) {
+    return findInSchema((s) => s.includes('linke') && s.includes('repost'), 'LinkedIn Repost');
+  }
+  if (lower.includes('linke')) {
+    return findInSchema((s) => s.includes('linke') && !s.includes('repost'), 'LinkedIn');
+  }
+  if (lower.includes('face') && lower.includes('repost')) {
+    return findInSchema((s) => s.includes('face') && s.includes('repost'), 'Facebook Repost');
+  }
+  if (lower.includes('face')) {
+    return findInSchema((s) => s.includes('face') && !s.includes('repost'), 'Facebook');
+  }
+  if (lower.includes('insta')) {
+    return findInSchema((s) => s.includes('insta'), 'Instagram');
+  }
+  if (lower.includes('tik')) {
+    return findInSchema((s) => s.includes('tik'), 'Tiktok');
+  }
+  if (lower.includes('you')) {
+    return findInSchema((s) => s.includes('you'), 'Youtube');
+  }
+  if (lower.includes('thread')) {
+    return findInSchema((s) => s.includes('thread'), 'Thread');
+  }
+  if (lower.includes('twit') || lower === 'x') {
+    return findInSchema((s) => s.includes('twit') || s === 'x', 'Twitter');
+  }
+
+  return clean;
 };
 
 // ==============================================================
@@ -345,11 +376,60 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
   user,
   currentUnit,
   allUsers,
+  unitFormSchema,
 }) => {
   const isSocMed = Boolean(
     currentUnit.toLowerCase().includes('social') ||
     currentUnit.toLowerCase().includes('socmed')
   );
+
+  // Dynamically extract Pillar & Platform options from the unit's live form_schema
+  const { activeSchemaPillars, activeSchemaPlatforms } = useMemo(() => {
+    const schema = Array.isArray(unitFormSchema) ? unitFormSchema : [];
+    const schemaPillars: string[] = [];
+    const schemaPlatforms: string[] = [];
+    const seenPillars = new Set<string>();
+    const seenPlatforms = new Set<string>();
+
+    for (const field of schema) {
+      const idClean = String(field?.id || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const labelClean = String(field?.label || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const opts = Array.isArray(field?.options)
+        ? field.options.map((o: any) => String(o || '').trim()).filter(Boolean)
+        : [];
+      if (opts.length === 0) continue;
+
+      if (idClean.includes('pillar') || labelClean.includes('pillar')) {
+        opts.forEach((opt: string) => {
+          const key = opt.toLowerCase();
+          if (!seenPillars.has(key)) {
+            seenPillars.add(key);
+            schemaPillars.push(opt);
+          }
+        });
+      } else if (
+        idClean.includes('plat') ||
+        labelClean.includes('plat') ||
+        idClean.includes('channel') ||
+        labelClean.includes('channel') ||
+        idClean.includes('socmed') ||
+        labelClean.includes('socmed')
+      ) {
+        opts.forEach((opt: string) => {
+          const key = opt.toLowerCase();
+          if (!seenPlatforms.has(key)) {
+            seenPlatforms.add(key);
+            schemaPlatforms.push(opt);
+          }
+        });
+      }
+    }
+
+    return {
+      activeSchemaPillars: schemaPillars.length > 0 ? schemaPillars : FALLBACK_PILLARS,
+      activeSchemaPlatforms: schemaPlatforms.length > 0 ? schemaPlatforms : FALLBACK_PLATFORMS,
+    };
+  }, [unitFormSchema]);
 
   // Current view: 'general' (Pillars & Platforms) vs 'individual' (Staff KPI) vs 'weekly' (Weekly Log)
   const [reportView, setReportView] = useState<'general' | 'individual' | 'weekly'>(
@@ -473,7 +553,8 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
         }
 
         // 3. Platform name itself as key (e.g. instagram: true, facebook: true, tiktok: true)
-        const matchedCanonical = CANONICAL_PLATFORMS.find(
+        const knownPlatformKeys = Array.from(new Set([...activeSchemaPlatforms, ...FALLBACK_PLATFORMS, 'Threads', 'Twitter']));
+        const matchedCanonical = knownPlatformKeys.find(
           (cp) => cp.toLowerCase().replace(/[^a-z0-9]/g, '') === kLower
         );
         if (matchedCanonical) {
@@ -508,16 +589,21 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
     checkObj(addData.specifications);
     checkObj(addData);
 
-    // Canonical matching for known pillars
+    // Match case-insensitively against active form_schema pillars while preserving historical/custom pillars
     const cleanPillars = Array.from(new Set(pillars.filter(Boolean))).map((p) => {
-      const pMatch = CANONICAL_PILLARS.find((cp) => cp.toLowerCase() === p.toLowerCase().trim());
+      const pMatch = activeSchemaPillars.find((cp) => cp.toLowerCase() === p.toLowerCase().trim());
       return pMatch || p.trim();
     });
 
-    // Canonical matching for known platforms
-    const cleanPlatforms = Array.from(new Set(platforms.filter(Boolean)))
-      .map(normalizePlatform)
-      .filter((p) => p && !['true', 'false', 'null', 'undefined'].includes(p.toLowerCase()));
+    // Match against active form_schema platforms while preserving historical/custom platforms
+    const cleanPlatforms = Array.from(
+      new Set(
+        platforms
+          .filter(Boolean)
+          .map((pl) => normalizePlatform(pl, activeSchemaPlatforms))
+          .filter((p) => p && !['true', 'false', 'null', 'undefined'].includes(p.toLowerCase()))
+      )
+    );
 
     return {
       pillars: cleanPillars.length > 0 ? cleanPillars : ['Unassigned Pillar'],
@@ -534,22 +620,35 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
   }, [jobs, selectedYear]);
 
   // 3. Compute Dynamic Rows for Pillars & Platforms
-  // Union of canonical defaults + any new/custom ones found in data
+  // Union of active unit form_schema options + any historical/legacy ones found in selected year's jobs
   const { allPillars, allPlatforms } = useMemo(() => {
-    const pSet = new Set<string>(CANONICAL_PILLARS);
-    const plSet = new Set<string>(CANONICAL_PLATFORMS);
+    const pList: string[] = [...activeSchemaPillars];
+    const pSeen = new Set<string>(activeSchemaPillars.map((p) => p.toLowerCase()));
+
+    const plList: string[] = [...activeSchemaPlatforms];
+    const plSeen = new Set<string>(activeSchemaPlatforms.map((pl) => pl.toLowerCase()));
 
     yearlyJobs.forEach((job) => {
       const { pillars, platforms } = extractPillarsAndPlatforms(job);
-      pillars.forEach((p) => { if (p && p !== 'Unassigned Pillar') pSet.add(p); });
-      platforms.forEach((pl) => { if (pl && pl !== 'Unassigned Platform') plSet.add(pl); });
+      pillars.forEach((p) => {
+        if (p && p !== 'Unassigned Pillar' && !pSeen.has(p.toLowerCase())) {
+          pSeen.add(p.toLowerCase());
+          pList.push(p);
+        }
+      });
+      platforms.forEach((pl) => {
+        if (pl && pl !== 'Unassigned Platform' && !plSeen.has(pl.toLowerCase())) {
+          plSeen.add(pl.toLowerCase());
+          plList.push(pl);
+        }
+      });
     });
 
     return {
-      allPillars: Array.from(pSet),
-      allPlatforms: Array.from(plSet),
+      allPillars: pList,
+      allPlatforms: plList,
     };
-  }, [yearlyJobs]);
+  }, [yearlyJobs, activeSchemaPillars, activeSchemaPlatforms]);
 
   // 4. Matrix 1: Pillars by Month
   const pillarsMatrix = useMemo(() => {
@@ -788,7 +887,7 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
     });
 
     return list.sort((a, b) => b.completed - a.completed);
-  }, [yearlyJobs, currentUnit, isRegularStaff, user?.id, allUsers, isSocMed]);
+  }, [yearlyJobs, currentUnit, isRegularStaff, user?.id, allUsers, isSocMed, activeSchemaPillars, activeSchemaPlatforms]);
 
   // Overall Unit Performance Stats for current year
   const yearlyUnitStats = useMemo(() => {

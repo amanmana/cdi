@@ -3142,6 +3142,11 @@ export const UnitWorkspacePage: React.FC<{ defaultTab?: string }> = ({ defaultTa
           user={user}
           currentUnit={currentUnit}
           allUsers={allUsersList}
+          unitFormSchema={
+            unitsList.find(
+              (u) => u.name?.toLowerCase().trim() === (currentUnit || '').toLowerCase().trim()
+            )?.form_schema || []
+          }
         />
       )}
 
