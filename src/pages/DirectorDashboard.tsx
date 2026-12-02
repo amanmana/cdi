@@ -27,6 +27,8 @@ import {
   PauseCircle,
   XCircle,
   FolderKanban,
+  Download,
+  ChevronRight,
 } from 'lucide-react';
 
 interface ExecutiveKPIs {
@@ -75,6 +77,41 @@ interface ClientDemandItem {
   project_count: number;
   completed_count: number;
   percentage_share: number;
+}
+
+interface OrganizationMetricItem {
+  company: string;
+  sector: string | null;
+  division: string | null;
+  department: string | null;
+  total_projects: number;
+  completed_projects: number;
+  active_projects: number;
+  pending_projects: number;
+  departments_count: number;
+  completion_rate: number;
+  percentage_share: number;
+  cdi_units_used: Array<{ unit: string; count: number }>;
+}
+
+interface OrganizationAnalytics {
+  summary: {
+    total_tagged_requests: number;
+    untagged_requests: number;
+    unique_companies: number;
+    unique_divisions: number;
+    unique_departments: number;
+  };
+  by_company: OrganizationMetricItem[];
+  by_division: OrganizationMetricItem[];
+  by_department: OrganizationMetricItem[];
+}
+
+interface DrillOrgFilter {
+  company?: string;
+  sector?: string | null;
+  division?: string | null;
+  department?: string | null;
 }
 
 interface ClientProfile {
@@ -131,6 +168,22 @@ export const DirectorDashboard: React.FC = () => {
     active_count: 0,
   });
   const [clientDemand, setClientDemand] = useState<ClientDemandItem[]>([]);
+  const [orgAnalytics, setOrgAnalytics] = useState<OrganizationAnalytics>({
+    summary: {
+      total_tagged_requests: 0,
+      untagged_requests: 0,
+      unique_companies: 0,
+      unique_divisions: 0,
+      unique_departments: 0,
+    },
+    by_company: [],
+    by_division: [],
+    by_department: [],
+  });
+  const [orgViewLevel, setOrgViewLevel] = useState<'department' | 'division' | 'company'>('department');
+  const [orgCompanyFilter, setOrgCompanyFilter] = useState<string>('all');
+  const [orgSearchQuery, setOrgSearchQuery] = useState<string>('');
+  const [showAllOrgs, setShowAllOrgs] = useState<boolean>(false);
   const [megaProjects, setMegaProjects] = useState<any[]>([]);
 
   // Synchronous read from localStorage to eliminate image loading flicker
@@ -215,6 +268,7 @@ export const DirectorDashboard: React.FC = () => {
   const [drillScopeFilter, setDrillScopeFilter] = useState<'all' | 'single' | 'multi'>('all');
   const [drillClientFilter, setDrillClientFilter] = useState('all');
   const [drillClientProfile, setDrillClientProfile] = useState<ClientProfile | null>(null);
+  const [drillOrgFilter, setDrillOrgFilter] = useState<DrillOrgFilter | null>(null);
 
   const fetchStats = async () => {
     try {
@@ -228,6 +282,7 @@ export const DirectorDashboard: React.FC = () => {
       if (data.status_distribution) setStatusDist(data.status_distribution);
       if (data.sla_health) setSlaHealth(data.sla_health);
       if (data.client_demand) setClientDemand(data.client_demand);
+      if (data.organization_analytics) setOrgAnalytics(data.organization_analytics);
 
       // Fetch Mega Projects summary
       const projRes = await fetch('/api/projects', {
@@ -255,23 +310,34 @@ export const DirectorDashboard: React.FC = () => {
     setDrillStatusFilter(statusFilter);
     setDrillScopeFilter(scopeFilter);
     setDrillClientFilter('all');
+    setDrillClientProfile(null);
+    setDrillOrgFilter(null);
     setDrillSearch('');
     setDrillModalOpen(true);
-    fetchDrillProjects(unitFilter, statusFilter, '', 'all', scopeFilter);
+    fetchDrillProjects(unitFilter, statusFilter, '', 'all', scopeFilter, null);
   };
 
-  const openDrillModalClient = async (title: string, clientName: string) => {
+  const openDrillModalOrg = async (title: string, orgFilter: DrillOrgFilter) => {
     setDrillTitle(title);
     setDrillUnitFilter('all');
     setDrillStatusFilter('all');
     setDrillScopeFilter('all');
-    setDrillClientFilter(clientName);
+    setDrillClientFilter('all');
+    setDrillClientProfile(null);
+    setDrillOrgFilter(orgFilter);
     setDrillSearch('');
     setDrillModalOpen(true);
-    fetchDrillProjects('all', 'all', '', clientName, 'all');
+    fetchDrillProjects('all', 'all', '', 'all', 'all', orgFilter);
   };
 
-  const fetchDrillProjects = async (unit: string, status: string, search: string, client = drillClientFilter, scope = drillScopeFilter) => {
+  const fetchDrillProjects = async (
+    unit: string,
+    status: string,
+    search: string,
+    client = drillClientFilter,
+    scope = drillScopeFilter,
+    orgFilter: DrillOrgFilter | null = drillOrgFilter
+  ) => {
     setDrillLoading(true);
     try {
       const params = new URLSearchParams();
@@ -279,6 +345,9 @@ export const DirectorDashboard: React.FC = () => {
       if (status && status !== 'all') params.append('status', status);
       if (client && client !== 'all') params.append('client', client);
       if (scope && scope !== 'all') params.append('scope', scope);
+      if (orgFilter?.company) params.append('org_company', orgFilter.company);
+      if (orgFilter?.division) params.append('org_division', orgFilter.division);
+      if (orgFilter?.department) params.append('org_department', orgFilter.department);
       if (selectedYear && selectedYear !== 'all') params.append('year', selectedYear);
       if (selectedMonth && selectedMonth !== 'all') params.append('month', selectedMonth);
       if (search) params.append('search', search);
@@ -294,6 +363,122 @@ export const DirectorDashboard: React.FC = () => {
     } finally {
       setDrillLoading(false);
     }
+  };
+
+  // Filtered Organization Utilization list for active view level
+  const rawOrgList =
+    orgViewLevel === 'company'
+      ? orgAnalytics.by_company
+      : orgViewLevel === 'division'
+      ? orgAnalytics.by_division
+      : orgAnalytics.by_department;
+
+  const filteredOrgList = rawOrgList.filter((item) => {
+    if (orgCompanyFilter !== 'all' && item.company !== orgCompanyFilter) {
+      return false;
+    }
+    if (orgSearchQuery.trim()) {
+      const q = orgSearchQuery.trim().toLowerCase();
+      const hay = `${item.company || ''} ${item.sector || ''} ${item.division || ''} ${item.department || ''}`.toLowerCase();
+      return hay.includes(q);
+    }
+    return true;
+  });
+
+  const maxOrgProjects = filteredOrgList.length > 0 ? Math.max(...filteredOrgList.map((i) => i.total_projects), 1) : 1;
+  const displayedOrgList = showAllOrgs ? filteredOrgList : filteredOrgList.slice(0, 8);
+
+  const getCdiUnitChipColor = (unitName: string) => {
+    const u = unitName.toLowerCase();
+    if (u.includes('social') || u.includes('socmed')) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    if (u.includes('graphic') || u.includes('web') || u.includes('design')) return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    if (u.includes('event')) return 'bg-amber-50 text-amber-800 border-amber-200';
+    if (u.includes('video') || u.includes('3d') || u.includes('media') || u.includes('photo')) return 'bg-rose-50 text-rose-700 border-rose-200';
+    if (u.includes('writer') || u.includes('content') || u.includes('comm')) return 'bg-sky-50 text-sky-700 border-sky-200';
+    return 'bg-slate-100 text-slate-700 border-slate-200';
+  };
+
+  const handleExportOrgCsv = () => {
+    const escapeCsv = (val: string | number | null | undefined) => {
+      const s = String(val ?? '');
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+
+    const periodLabel = selectedYear === 'all'
+      ? 'All Time'
+      : selectedMonth === 'all'
+      ? `Year ${selectedYear}`
+      : `${getMonthDisplayName(selectedMonth)} ${selectedYear}`;
+
+    const rows: string[] = [];
+    rows.push(`"CDI Organization & Department Service Utilization Report (${orgViewLevel.toUpperCase()})"`);
+    rows.push(`"Period","${periodLabel}"`);
+    rows.push(`"Generated On","${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}"`);
+    rows.push('');
+
+    if (orgViewLevel === 'company') {
+      rows.push(['Rank', 'Company / Organization', 'Active Departments', 'Total Requests', 'Completed', 'Active', 'Pending', 'Completion Rate (%)', 'Workload Share (%)', 'CDI Units Used'].map(escapeCsv).join(','));
+      filteredOrgList.forEach((item, idx) => {
+        rows.push([
+          idx + 1,
+          item.company,
+          item.departments_count,
+          item.total_projects,
+          item.completed_projects,
+          item.active_projects,
+          item.pending_projects,
+          `${item.completion_rate}%`,
+          `${item.percentage_share}%`,
+          item.cdi_units_used.map((u) => `${u.unit} (${u.count})`).join('; '),
+        ].map(escapeCsv).join(','));
+      });
+    } else if (orgViewLevel === 'division') {
+      rows.push(['Rank', 'Company', 'Sector', 'Division', 'Active Departments', 'Total Requests', 'Completed', 'Active', 'Pending', 'Completion Rate (%)', 'Workload Share (%)', 'CDI Units Used'].map(escapeCsv).join(','));
+      filteredOrgList.forEach((item, idx) => {
+        rows.push([
+          idx + 1,
+          item.company,
+          item.sector || '-',
+          item.division || '-',
+          item.departments_count,
+          item.total_projects,
+          item.completed_projects,
+          item.active_projects,
+          item.pending_projects,
+          `${item.completion_rate}%`,
+          `${item.percentage_share}%`,
+          item.cdi_units_used.map((u) => `${u.unit} (${u.count})`).join('; '),
+        ].map(escapeCsv).join(','));
+      });
+    } else {
+      rows.push(['Rank', 'Department / Unit', 'Company', 'Sector', 'Division', 'Total Requests', 'Completed', 'Active', 'Pending', 'Completion Rate (%)', 'Workload Share (%)', 'CDI Units Used'].map(escapeCsv).join(','));
+      filteredOrgList.forEach((item, idx) => {
+        rows.push([
+          idx + 1,
+          item.department || '-',
+          item.company,
+          item.sector || '-',
+          item.division || '-',
+          item.total_projects,
+          item.completed_projects,
+          item.active_projects,
+          item.pending_projects,
+          `${item.completion_rate}%`,
+          `${item.percentage_share}%`,
+          item.cdi_units_used.map((u) => `${u.unit} (${u.count})`).join('; '),
+        ].map(escapeCsv).join(','));
+      });
+    }
+
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `CDI_Organization_Utilization_${orgViewLevel}_${selectedYear}_${selectedMonth}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const getStatusBadge = (status: string, isInterUnit?: boolean) => {
@@ -1042,19 +1227,378 @@ export const DirectorDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* EXECUTIVE SLA & CLIENT DEMAND REPORT */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Cadangan 1: SLA & On-Time Delivery Health */}
-        <div className="bg-white rounded-3xl border border-slate-100 shadow-xl shadow-slate-200/50 p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600" /> SLA & On-Time Delivery Health
-            </h3>
-            <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-100 uppercase">
-              CEO Executive Metric
+      {/* ORGANIZATION & DEPARTMENT SERVICE UTILIZATION (Full-Width Executive Intelligence — Pilihan A) */}
+      <div className="bg-white rounded-3xl border border-slate-100 shadow-xl shadow-slate-200/50 p-6 md:p-8 space-y-6">
+        {/* Header Bar & Controls */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0 mt-0.5">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg font-black text-slate-900 tracking-tight">
+                  Organization & Department Service Utilization
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px] font-black uppercase tracking-wider">
+                  Executive Insight
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Track which companies, divisions, and departments actively utilize CDI services — click any row to drill deep into their requests.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 3-Tier View Switcher */}
+            <div className="bg-slate-100 p-1 rounded-2xl border border-slate-200/70 inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => { setOrgViewLevel('department'); setShowAllOrgs(false); }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
+                  orgViewLevel === 'department'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                By Department
+              </button>
+              <button
+                type="button"
+                onClick={() => { setOrgViewLevel('division'); setShowAllOrgs(false); }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
+                  orgViewLevel === 'division'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                By Division
+              </button>
+              <button
+                type="button"
+                onClick={() => { setOrgViewLevel('company'); setShowAllOrgs(false); }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
+                  orgViewLevel === 'company'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                By Company
+              </button>
+            </div>
+
+            {/* Export CSV Button */}
+            <button
+              type="button"
+              disabled={filteredOrgList.length === 0}
+              onClick={handleExportOrgCsv}
+              className="btn btn-sm bg-white hover:bg-indigo-600 text-slate-700 hover:text-white border border-slate-200 hover:border-indigo-600 rounded-xl font-extrabold text-xs h-9 px-3.5 shadow-2xs flex items-center gap-1.5 transition-all disabled:opacity-50"
+              title="Download Organization & Department Utilization report as CSV"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Executive Summary Strip KPIs */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-[#090d16] via-[#111827] to-[#312e81] text-white border border-indigo-500/30 shadow-md">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 block">
+              TOP UTILIZING DEPARTMENT
+            </span>
+            <div className="text-sm font-black text-white mt-1 truncate" title={orgAnalytics.by_department[0]?.department || 'No Data'}>
+              {orgAnalytics.by_department[0]?.department || 'No Data Yet'}
+            </div>
+            <span className="text-[10px] font-bold text-emerald-300 mt-0.5 block">
+              {orgAnalytics.by_department[0]
+                ? `${orgAnalytics.by_department[0].total_projects} ${orgAnalytics.by_department[0].total_projects === 1 ? 'Request' : 'Requests'} • ${orgAnalytics.by_department[0].percentage_share}% Share`
+                : 'Awaiting tagged requests'}
             </span>
           </div>
 
+          <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-100">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-600 block">
+              ORGANIZATIONS SERVED
+            </span>
+            <div className="text-2xl font-black text-slate-900 mt-0.5">
+              {orgAnalytics.summary.unique_companies}
+            </div>
+            <span className="text-[10px] font-semibold text-slate-500">
+              Distinct Companies / Subsidiaries
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 block">
+              DIVISIONS ENGAGED
+            </span>
+            <div className="text-2xl font-black text-slate-900 mt-0.5">
+              {orgAnalytics.summary.unique_divisions}
+            </div>
+            <span className="text-[10px] font-semibold text-slate-500">
+              Across active corporate sectors
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-100">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">
+              DEPARTMENTS REACHED
+            </span>
+            <div className="text-2xl font-black text-slate-900 mt-0.5">
+              {orgAnalytics.summary.unique_departments}
+            </div>
+            <span className="text-[10px] font-semibold text-slate-500">
+              {orgAnalytics.summary.total_tagged_requests} total tagged requests
+            </span>
+          </div>
+        </div>
+
+        {/* Search & Company Filter Bar (when data exists) */}
+        {rawOrgList.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={orgSearchQuery}
+                onChange={(e) => setOrgSearchQuery(e.target.value)}
+                placeholder={`Search ${orgViewLevel === 'company' ? 'company' : orgViewLevel === 'division' ? 'division or sector' : 'department, division, or company'}...`}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs font-semibold text-slate-800 focus:bg-white focus:border-indigo-500 focus:outline-none transition-all"
+              />
+              {orgSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setOrgSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {orgViewLevel !== 'company' && orgAnalytics.by_company.length > 1 && (
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Filter Company:</span>
+                <select
+                  value={orgCompanyFilter}
+                  onChange={(e) => setOrgCompanyFilter(e.target.value)}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:bg-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="all">All Companies ({orgAnalytics.by_company.length})</option>
+                  {orgAnalytics.by_company.map((c) => (
+                    <option key={c.company} value={c.company}>
+                      {c.company} ({c.total_projects})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Ranked Organization & Department Breakdown List */}
+        {displayedOrgList.length > 0 ? (
+          <div className="space-y-3">
+            {displayedOrgList.map((item, idx) => {
+              const primaryLabel =
+                orgViewLevel === 'company'
+                  ? item.company
+                  : orgViewLevel === 'division'
+                  ? item.division || 'General Division'
+                  : item.department || 'General Department';
+
+              const drillConfig: DrillOrgFilter =
+                orgViewLevel === 'company'
+                  ? { company: item.company }
+                  : orgViewLevel === 'division'
+                  ? { company: item.company, sector: item.sector, division: item.division }
+                  : { company: item.company, sector: item.sector, division: item.division, department: item.department };
+
+              const drillHeading =
+                orgViewLevel === 'company'
+                  ? `Organization: ${item.company}`
+                  : orgViewLevel === 'division'
+                  ? `Division: ${item.division} (${item.company})`
+                  : `Department: ${item.department} (${item.company})`;
+
+              const barScale = Math.max(maxOrgProjects, 1);
+              const donePct = (item.completed_projects / barScale) * 100;
+              const activePct = (item.active_projects / barScale) * 100;
+              const pendingPct = (item.pending_projects / barScale) * 100;
+
+              return (
+                <div
+                  key={`${item.company}-${item.division || ''}-${item.department || ''}-${idx}`}
+                  onClick={() => openDrillModalOrg(drillHeading, drillConfig)}
+                  className="p-4 rounded-2xl bg-slate-50/80 hover:bg-indigo-50/40 border border-slate-200/80 hover:border-indigo-300 transition-all cursor-pointer group space-y-2.5 shadow-2xs hover:shadow-md"
+                  title={`Click to view all CDI projects requested by ${primaryLabel}`}
+                >
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-xl font-black text-xs flex items-center justify-center shrink-0 mt-0.5 border ${
+                          idx === 0
+                            ? 'bg-amber-100 text-amber-800 border-amber-300'
+                            : idx === 1
+                            ? 'bg-slate-200 text-slate-700 border-slate-300'
+                            : idx === 2
+                            ? 'bg-orange-100 text-orange-800 border-orange-200'
+                            : 'bg-white text-slate-500 border-slate-200'
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-sm font-black text-slate-900 group-hover:text-indigo-700 transition-colors">
+                            {primaryLabel}
+                          </h4>
+                          {orgViewLevel !== 'company' && (
+                            <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+                              {item.company}
+                            </span>
+                          )}
+                          {orgViewLevel !== 'department' && item.departments_count > 0 && (
+                            <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[9.5px] font-extrabold shrink-0">
+                              {item.departments_count} {item.departments_count === 1 ? 'Dept' : 'Depts'}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Hierarchy Breadcrumb Path */}
+                        {orgViewLevel !== 'company' && (item.sector || (orgViewLevel === 'department' && item.division)) && (
+                          <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1 flex-wrap mt-0.5">
+                            {item.sector && (
+                              <span className="text-indigo-600 font-bold">{item.sector}</span>
+                            )}
+                            {item.sector && orgViewLevel === 'department' && item.division && (
+                              <ChevronRight className="w-3 h-3 text-slate-300 shrink-0" />
+                            )}
+                            {orgViewLevel === 'department' && item.division && (
+                              <span>{item.division}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between md:justify-end gap-3 shrink-0">
+                      <div className="text-left md:text-right">
+                        <div className="text-sm font-black text-indigo-700">
+                          {item.total_projects} {item.total_projects === 1 ? 'Request' : 'Requests'}{' '}
+                          <span className="text-xs font-extrabold text-slate-400">({item.percentage_share}%)</span>
+                        </div>
+                        <div className="text-[10px] font-bold text-slate-500">
+                          <span className="text-emerald-600">{item.completed_projects} Done</span>
+                          <span className="mx-1 text-slate-300">•</span>
+                          <span className="text-blue-600">{item.active_projects} Active</span>
+                          <span className="mx-1 text-slate-300">•</span>
+                          <span className="text-amber-600">{item.pending_projects} Pending</span>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-xl bg-white group-hover:bg-indigo-600 border border-slate-200 group-hover:border-indigo-600 text-slate-600 group-hover:text-white text-[10px] font-black transition-all shrink-0">
+                        Drill ➔
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Stacked Utilization Bar + CDI Units Consumed Chips */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <div className="flex-1 bg-slate-200/70 rounded-full h-2.5 overflow-hidden flex min-w-[140px]">
+                      <div
+                        className="bg-emerald-500 h-full transition-all duration-500"
+                        style={{ width: `${donePct}%` }}
+                        title={`Completed: ${item.completed_projects}`}
+                      />
+                      <div
+                        className="bg-blue-500 h-full transition-all duration-500"
+                        style={{ width: `${activePct}%` }}
+                        title={`Active Processing: ${item.active_projects}`}
+                      />
+                      <div
+                        className="bg-amber-400 h-full transition-all duration-500"
+                        style={{ width: `${pendingPct}%` }}
+                        title={`Pending Approval: ${item.pending_projects}`}
+                      />
+                    </div>
+
+                    {item.cdi_units_used.length > 0 && (
+                      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                        <span className="text-[9.5px] font-extrabold text-slate-400 uppercase">CDI Units:</span>
+                        {item.cdi_units_used.slice(0, 4).map((uChip) => (
+                          <span
+                            key={uChip.unit}
+                            className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold ${getCdiUnitChipColor(uChip.unit)}`}
+                          >
+                            {uChip.unit} ({uChip.count})
+                          </span>
+                        ))}
+                        {item.cdi_units_used.length > 4 && (
+                          <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-bold">
+                            +{item.cdi_units_used.length - 4} more
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {filteredOrgList.length > 8 && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllOrgs(!showAllOrgs)}
+                  className="btn btn-xs bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 rounded-xl font-extrabold px-4 h-8"
+                >
+                  {showAllOrgs ? 'Show Top 8 Only' : `Show All ${filteredOrgList.length} ${orgViewLevel === 'company' ? 'Organizations' : orgViewLevel === 'division' ? 'Divisions' : 'Departments'}`}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="p-8 text-center bg-slate-50/80 rounded-2xl border border-dashed border-slate-200 space-y-1.5">
+            <Building2 className="w-8 h-8 text-slate-300 mx-auto" />
+            <p className="text-xs font-bold text-slate-500">
+              {orgSearchQuery || orgCompanyFilter !== 'all'
+                ? 'No organizations or departments match your search filter.'
+                : 'No requests with Applicant Organization & Department data recorded for this period yet.'}
+            </p>
+            <p className="text-[11px] text-slate-400 font-medium">
+              Requests submitted via the Public Portal or Add Direct Work Task with Organization & Department selected will automatically appear here.
+            </p>
+          </div>
+        )}
+
+        {orgAnalytics.summary.untagged_requests > 0 && (
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+            <span>
+              Note: {orgAnalytics.summary.untagged_requests} {orgAnalytics.summary.untagged_requests === 1 ? 'request' : 'requests'} in this period did not specify an Organization & Department.
+            </span>
+            <span className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Done</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" /> Active</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" /> Pending</span>
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* EXECUTIVE SLA & ON-TIME DELIVERY HEALTH (Full-Width Balanced Layout) */}
+      <div className="bg-white rounded-3xl border border-slate-100 shadow-xl shadow-slate-200/50 p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600" /> SLA & On-Time Delivery Health
+          </h3>
+          <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-100 uppercase">
+            CEO Executive Metric
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
           <div className="bg-slate-900 rounded-2xl p-5 text-white flex items-center justify-between">
             <div>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
@@ -1074,61 +1618,19 @@ export const DirectorDashboard: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 text-center pt-1">
-            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex flex-col justify-center">
               <span className="text-[10px] font-bold text-slate-400 uppercase block">ON-TIME DONE</span>
-              <span className="text-lg font-black text-slate-900">{slaHealth.on_time_count}</span>
+              <span className="text-2xl font-black text-slate-900 mt-1">{slaHealth.on_time_count}</span>
             </div>
-            <div className="p-3 bg-blue-50/60 rounded-2xl border border-blue-100">
+            <div className="p-4 bg-blue-50/60 rounded-2xl border border-blue-100 flex flex-col justify-center">
               <span className="text-[10px] font-bold text-blue-600 uppercase block">PROCESSING</span>
-              <span className="text-lg font-black text-blue-700">{slaHealth.active_count}</span>
+              <span className="text-2xl font-black text-blue-700 mt-1">{slaHealth.active_count}</span>
             </div>
-            <div className={`p-3 rounded-2xl border ${slaHealth.overdue_count > 0 ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-100 text-slate-400'}`}>
+            <div className={`p-4 rounded-2xl border flex flex-col justify-center ${slaHealth.overdue_count > 0 ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-100 text-slate-400'}`}>
               <span className="text-[10px] font-bold uppercase block">OVERDUE</span>
-              <span className="text-lg font-black">{slaHealth.overdue_count}</span>
+              <span className="text-2xl font-black mt-1">{slaHealth.overdue_count}</span>
             </div>
-          </div>
-        </div>
-
-        {/* Cadangan 3: Top Client Department Resource Allocation */}
-        <div className="bg-white rounded-3xl border border-slate-100 shadow-xl shadow-slate-200/50 p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
-              <Building2 className="w-5 h-5 text-purple-600" /> Top Client Department Resource Demand
-            </h3>
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase">Workload Share</span>
-          </div>
-
-          <div className="space-y-2 pt-1">
-            {clientDemand.length > 0 ? (
-              clientDemand.map((c, idx) => (
-                <div
-                  key={idx}
-                  onClick={() => openDrillModalClient(`Projects for Client: ${c.client_name}`, c.client_name)}
-                  className="p-3 rounded-2xl bg-slate-50 hover:bg-purple-50/70 border border-slate-100 hover:border-purple-200 transition-all cursor-pointer group space-y-1.5 shadow-2xs"
-                  title={`Click to view all projects for ${c.client_name}`}
-                >
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-slate-900 group-hover:text-purple-700 font-extrabold flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                      {c.client_name}
-                      <span className="text-[10px] text-purple-600 bg-purple-100/70 font-black px-2 py-0.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
-                        Drill Deep ➔
-                      </span>
-                    </span>
-                    <span className="text-purple-600 font-black">{c.project_count} Projects ({c.percentage_share}%)</span>
-                  </div>
-                  <div className="w-full bg-slate-200/80 rounded-full h-2 overflow-hidden">
-                    <div
-                      className="bg-purple-600 h-full rounded-full transition-all duration-500"
-                      style={{ width: `${c.percentage_share}%` }}
-                    ></div>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-slate-400 italic py-6 text-center">No client request data logged yet.</p>
-            )}
           </div>
         </div>
       </div>
@@ -1140,7 +1642,7 @@ export const DirectorDashboard: React.FC = () => {
             {/* Modal Header */}
             <div className="p-6 bg-slate-900 text-white flex items-center justify-between shrink-0">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] font-black text-purple-400 uppercase tracking-widest block">
                     DRILL-DEEP INTELLIGENCE VIEW
                   </span>
@@ -1152,10 +1654,26 @@ export const DirectorDashboard: React.FC = () => {
                           setDrillClientFilter('all');
                           setDrillClientProfile(null);
                           setDrillTitle('All Projects');
-                          fetchDrillProjects(drillUnitFilter, drillStatusFilter, drillSearch, 'all');
+                          fetchDrillProjects(drillUnitFilter, drillStatusFilter, drillSearch, 'all', drillScopeFilter, drillOrgFilter);
                         }}
                         className="hover:text-purple-200 font-black ml-1 text-xs"
                         title="Clear Client Filter"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  )}
+                  {drillOrgFilter && (
+                    <span className="bg-indigo-600 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                      Org: {drillOrgFilter.department || drillOrgFilter.division || drillOrgFilter.company}
+                      <button
+                        onClick={() => {
+                          setDrillOrgFilter(null);
+                          setDrillTitle('All Projects');
+                          fetchDrillProjects(drillUnitFilter, drillStatusFilter, drillSearch, drillClientFilter, drillScopeFilter, null);
+                        }}
+                        className="hover:text-indigo-200 font-black ml-1 text-xs"
+                        title="Clear Organization Filter"
                       >
                         ✕
                       </button>
@@ -1207,6 +1725,41 @@ export const DirectorDashboard: React.FC = () => {
                     <span className="text-[10px] font-bold text-purple-300/70 uppercase block tracking-wider">TOTAL CLIENT PROJECTS</span>
                     <span className="text-lg font-black text-white">{drillProjects.length}</span>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* Organization Executive Breadcrumb Banner inside Drill-Deep Modal */}
+            {drillOrgFilter && (
+              <div className="mx-6 mt-4 p-4 rounded-2xl bg-gradient-to-r from-[#090d16] via-[#111827] to-[#312e81] text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-indigo-500/30 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-2xl bg-indigo-500/25 border border-indigo-400/30 flex items-center justify-center text-indigo-200 shrink-0">
+                    <Building2 className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-black text-white truncate">
+                      {drillOrgFilter.department || drillOrgFilter.division || drillOrgFilter.company}
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-indigo-200 font-semibold mt-0.5">
+                      {drillOrgFilter.company && <span>{drillOrgFilter.company}</span>}
+                      {drillOrgFilter.sector && (
+                        <>
+                          <ChevronRight className="w-3 h-3 text-indigo-400 shrink-0" />
+                          <span>{drillOrgFilter.sector}</span>
+                        </>
+                      )}
+                      {drillOrgFilter.division && (
+                        <>
+                          <ChevronRight className="w-3 h-3 text-indigo-400 shrink-0" />
+                          <span>{drillOrgFilter.division}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-left sm:text-right border-t sm:border-t-0 sm:border-l border-white/15 pt-2 sm:pt-0 sm:pl-4 shrink-0">
+                  <span className="text-[9.5px] font-bold text-indigo-300 uppercase block tracking-wider">MATCHED PROJECTS</span>
+                  <span className="text-lg font-black text-white">{drillProjects.length}</span>
                 </div>
               </div>
             )}
@@ -1307,6 +1860,24 @@ export const DirectorDashboard: React.FC = () => {
                       <div className="text-xs text-slate-500 font-medium">
                         Client: <span className="font-bold text-slate-700">{p.client_name}</span> ({p.client_email})
                       </div>
+                      {Boolean(p.additional_data?.client_company || p.additional_data?.client_department) && (
+                        <div className="text-[11px] font-semibold text-indigo-700 flex items-center gap-1 flex-wrap pt-0.5">
+                          <Building2 className="w-3 h-3 shrink-0" />
+                          <span>{p.additional_data?.client_company}</span>
+                          {p.additional_data?.client_division && (
+                            <>
+                              <ChevronRight className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                              <span className="text-slate-600">{p.additional_data?.client_division}</span>
+                            </>
+                          )}
+                          {p.additional_data?.client_department && (
+                            <>
+                              <ChevronRight className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                              <span className="font-extrabold text-blue-700">{p.additional_data?.client_department}</span>
+                            </>
+                          )}
+                        </div>
+                      )}
                       {p.assigned_staff_names && p.assigned_staff_names.length > 0 && (
                         <div className="text-[11px] font-semibold text-blue-600 flex items-center gap-1 pt-0.5">
                           <Users className="w-3 h-3" /> Staff: {p.assigned_staff_names.join(', ')}

@@ -184,6 +184,178 @@ directorRouter.get('/stats', async (c) => {
     percentage_share: total > 0 ? Math.round((c.project_count / total) * 100) : 0,
   }));
 
+    // 6. Structured Applicant Organization & Department Utilization Analytics
+    const orgSql = `
+      SELECT id, status, unit, additional_data
+      FROM job_requests
+      WHERE 1=1 ${dateFilter}
+    `;
+    const { results: orgRows } = dateParams.length > 0
+      ? await db.prepare(orgSql).bind(...dateParams).all<{ id: number; status: string; unit: string | null; additional_data: string | null }>()
+      : await db.prepare(orgSql).all<{ id: number; status: string; unit: string | null; additional_data: string | null }>();
+
+    const extractCdiUnits = (rawUnit: string | null, addData: any): string[] => {
+      const unitsFound = new Set<string>();
+      if (addData?.unit_assignments && typeof addData.unit_assignments === 'object' && Object.keys(addData.unit_assignments).length > 0) {
+        Object.keys(addData.unit_assignments).forEach((k) => {
+          const clean = String(k || '').trim();
+          if (clean) unitsFound.add(clean);
+        });
+      } else if (Array.isArray(addData?.selected_services) && addData.selected_services.length > 0) {
+        addData.selected_services.forEach((s: any) => {
+          const clean = String(s?.target_unit_name || s?.name || '').trim();
+          if (clean) unitsFound.add(clean);
+        });
+      } else if (rawUnit) {
+        rawUnit.split(',').forEach((uPart) => {
+          const clean = uPart.trim();
+          if (clean) unitsFound.add(clean);
+        });
+      }
+      return Array.from(unitsFound);
+    };
+
+    type OrgBucket = {
+      company: string;
+      sector: string | null;
+      division: string | null;
+      department: string | null;
+      total_projects: number;
+      completed_projects: number;
+      active_projects: number;
+      pending_projects: number;
+      departments: Set<string>;
+      unitCounts: Record<string, number>;
+    };
+
+    const companyMap = new Map<string, OrgBucket>();
+    const divisionMap = new Map<string, OrgBucket>();
+    const departmentMap = new Map<string, OrgBucket>();
+    let totalTaggedRequests = 0;
+    let untaggedRequests = 0;
+
+    (orgRows || []).forEach((row) => {
+      let addData: any = {};
+      try {
+        if (row.additional_data) {
+          addData = typeof row.additional_data === 'string' ? JSON.parse(row.additional_data) : row.additional_data;
+        }
+      } catch {}
+
+      const company = String(addData?.client_company || addData?.applicant_organization?.company || '').trim();
+      const rawSector = String(addData?.client_sector || addData?.applicant_organization?.sector || '').trim();
+      const sector = rawSector && rawSector.toLowerCase() !== 'n/a' ? rawSector : null;
+      const division = String(addData?.client_division || addData?.applicant_organization?.division || '').trim() || null;
+      const department = String(addData?.client_department || addData?.applicant_organization?.department || '').trim() || null;
+
+      if (!company && !department) {
+        untaggedRequests += 1;
+        return;
+      }
+
+      totalTaggedRequests += 1;
+      const resolvedCompany = company || 'Unspecified Organization';
+      const resolvedDivision = division || 'General Division';
+      const resolvedDepartment = department || resolvedDivision;
+      const cdiUnits = extractCdiUnits(row.unit, addData);
+
+      const isCompleted = row.status === 'completed';
+      const isActive = row.status === 'staff_processing';
+      const isPending = row.status === 'manager_approval' || row.status === 'pending';
+
+      const applyToBucket = (
+        map: Map<string, OrgBucket>,
+        key: string,
+        init: { company: string; sector: string | null; division: string | null; department: string | null }
+      ) => {
+        let bucket = map.get(key);
+        if (!bucket) {
+          bucket = {
+            ...init,
+            total_projects: 0,
+            completed_projects: 0,
+            active_projects: 0,
+            pending_projects: 0,
+            departments: new Set<string>(),
+            unitCounts: {},
+          };
+          map.set(key, bucket);
+        }
+        bucket.total_projects += 1;
+        if (isCompleted) bucket.completed_projects += 1;
+        else if (isActive) bucket.active_projects += 1;
+        else if (isPending) bucket.pending_projects += 1;
+
+        if (resolvedDepartment) bucket.departments.add(resolvedDepartment.toLowerCase());
+        cdiUnits.forEach((uName) => {
+          bucket!.unitCounts[uName] = (bucket!.unitCounts[uName] || 0) + 1;
+        });
+      };
+
+      applyToBucket(companyMap, resolvedCompany.toLowerCase(), {
+        company: resolvedCompany,
+        sector: null,
+        division: null,
+        department: null,
+      });
+
+      applyToBucket(divisionMap, `${resolvedCompany.toLowerCase()}||${resolvedDivision.toLowerCase()}`, {
+        company: resolvedCompany,
+        sector,
+        division: resolvedDivision,
+        department: null,
+      });
+
+      applyToBucket(departmentMap, `${resolvedCompany.toLowerCase()}||${resolvedDivision.toLowerCase()}||${resolvedDepartment.toLowerCase()}`, {
+        company: resolvedCompany,
+        sector,
+        division: division,
+        department: resolvedDepartment,
+      });
+    });
+
+    const formatBucket = (b: OrgBucket) => ({
+      company: b.company,
+      sector: b.sector,
+      division: b.division,
+      department: b.department,
+      total_projects: b.total_projects,
+      completed_projects: b.completed_projects,
+      active_projects: b.active_projects,
+      pending_projects: b.pending_projects,
+      departments_count: b.departments.size,
+      completion_rate: b.total_projects > 0 ? Math.round((b.completed_projects / b.total_projects) * 100) : 0,
+      percentage_share: totalTaggedRequests > 0 ? Math.round((b.total_projects / totalTaggedRequests) * 100) : 0,
+      cdi_units_used: Object.entries(b.unitCounts)
+        .map(([unit, count]) => ({ unit, count }))
+        .sort((a, b2) => b2.count - a.count),
+    });
+
+    const orgByCompany = Array.from(companyMap.values())
+      .map(formatBucket)
+      .sort((a, b) => b.total_projects - a.total_projects);
+
+    const orgByDivision = Array.from(divisionMap.values())
+      .map(formatBucket)
+      .sort((a, b) => b.total_projects - a.total_projects);
+
+    const orgByDepartment = Array.from(departmentMap.values())
+      .map(formatBucket)
+      .sort((a, b) => b.total_projects - a.total_projects);
+
+    const organizationAnalytics = {
+      summary: {
+        total_tagged_requests: totalTaggedRequests,
+        untagged_requests: untaggedRequests,
+        unique_companies: orgByCompany.length,
+        unique_divisions: orgByDivision.length,
+        unique_departments: orgByDepartment.length,
+      },
+      by_company: orgByCompany,
+      by_division: orgByDivision,
+      by_department: orgByDepartment,
+    };
+
     return c.json({
       selected_year: year,
       selected_month: month,
@@ -201,6 +373,7 @@ directorRouter.get('/stats', async (c) => {
       status_distribution: statusDistribution,
       sla_health: slaHealth,
       client_demand: clientDemand,
+      organization_analytics: organizationAnalytics,
     });
   } catch (err: any) {
     console.error('Error computing director stats:', err);
@@ -218,6 +391,9 @@ directorRouter.get('/projects', async (c) => {
   const month = c.req.query('month');
   const client = c.req.query('client');
   const scope = c.req.query('scope'); // 'all', 'single', 'multi'
+  const orgCompany = c.req.query('org_company');
+  const orgDivision = c.req.query('org_division');
+  const orgDepartment = c.req.query('org_department');
 
   let query = `
     SELECT j.id, j.ticket_no, j.title, j.client_name, j.client_email, j.status, j.current_step_name,
@@ -328,11 +504,45 @@ directorRouter.get('/projects', async (c) => {
 
       return {
         ...p,
+        additional_data: parsedAdditionalData,
         is_multi_unit: isMultiUnit,
         assigned_staff_names: staffNames,
       };
     })
   );
+
+  // Filter by Applicant Organization hierarchy (Company / Division / Department) if requested
+  const finalProjects = (orgCompany || orgDivision || orgDepartment)
+    ? enriched.filter((p: any) => {
+        const ad = p.additional_data || {};
+        const pComp = String(ad.client_company || ad.applicant_organization?.company || '').trim().toLowerCase();
+        const pDiv = String(ad.client_division || ad.applicant_organization?.division || '').trim().toLowerCase();
+        const pDept = String(ad.client_department || ad.applicant_organization?.department || '').trim().toLowerCase();
+
+        if (orgCompany && orgCompany !== 'all') {
+          const targetComp = orgCompany.trim().toLowerCase();
+          if (targetComp === 'unspecified organization') {
+            if (pComp) return false;
+          } else if (pComp !== targetComp) {
+            return false;
+          }
+        }
+        if (orgDivision && orgDivision !== 'all') {
+          const targetDiv = orgDivision.trim().toLowerCase();
+          if (targetDiv === 'general division') {
+            if (pDiv) return false;
+          } else if (pDiv !== targetDiv) {
+            return false;
+          }
+        }
+        if (orgDepartment && orgDepartment !== 'all') {
+          const targetDept = orgDepartment.trim().toLowerCase();
+          const effectiveDept = pDept || pDiv || 'general division';
+          if (effectiveDept !== targetDept) return false;
+        }
+        return true;
+      })
+    : enriched;
 
   let clientProfile = null;
   if (client && client !== 'all') {
@@ -357,7 +567,7 @@ directorRouter.get('/projects', async (c) => {
     };
   }
 
-  return c.json({ projects: enriched, client_profile: clientProfile });
+  return c.json({ projects: finalProjects, client_profile: clientProfile });
 });
 
 export default directorRouter;
