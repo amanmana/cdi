@@ -58,6 +58,9 @@ export const JobRequestDetail: React.FC = () => {
 
   // Rejection Modal State
   const [showRejectModal, setShowRejectModal] = useState(false);
+
+  // Full Project Requirements & Client Details Modal State
+  const [showRequirementsModal, setShowRequirementsModal] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
 
   // Mark as Done Modal State
@@ -2544,11 +2547,20 @@ export const JobRequestDetail: React.FC = () => {
 
             {/* Project Requirements & Client Details Combined Box */}
             <div className="bg-blue-50/30 p-5 rounded-2xl border border-blue-100/70 space-y-3.5">
-              <div className="flex items-center justify-between border-b border-blue-100/70 pb-3">
+              <div className="flex items-center justify-between gap-3 border-b border-blue-100/70 pb-3">
                 <div className="flex items-center gap-2 text-xs font-black text-blue-700 uppercase tracking-wider">
                   <FileText className="w-4 h-4 text-blue-600" />
                   <span>PROJECT REQUIREMENTS & CLIENT DETAILS</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRequirementsModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 hover:border-blue-600 text-[11px] font-extrabold shadow-2xs transition-all cursor-pointer shrink-0 active:scale-95"
+                  title="View full untruncated requirements and client details"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>View Full Details</span>
+                </button>
               </div>
 
               {/* Client Organization Hierarchy Path (if available) */}
@@ -6467,6 +6479,175 @@ export const JobRequestDetail: React.FC = () => {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* FULL PROJECT REQUIREMENTS & CLIENT DETAILS MODAL */}
+      {showRequirementsModal && (
+        <div
+          className="fixed inset-0 z-[9999] !mt-0 bg-slate-900/75 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
+          onClick={() => setShowRequirementsModal(false)}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-5 text-white flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-white/20 text-white flex items-center justify-center shrink-0">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-black uppercase tracking-wider">
+                    Project Requirements & Client Details
+                  </h3>
+                  <p className="text-xs text-blue-100 font-semibold truncate mt-0.5">
+                    #{request.ticket_no} — {request.title}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRequirementsModal(false)}
+                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-all shrink-0 cursor-pointer"
+                title="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Scrollable Full Untruncated Content Body */}
+            <div className="p-6 md:p-7 overflow-y-auto space-y-4 bg-slate-50/50">
+              {/* Organization Hierarchy Breadcrumb */}
+              {Boolean(request.additional_data?.client_company || request.additional_data?.applicant_organization?.company) && (
+                <div className="bg-white px-4 py-3 rounded-2xl border border-blue-200/80 shadow-2xs flex items-center gap-2.5 text-xs">
+                  <div className="w-7 h-7 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <span className="font-extrabold text-slate-900">
+                      {request.additional_data?.client_company || request.additional_data?.applicant_organization?.company}
+                    </span>
+                    {Boolean(request.additional_data?.client_sector && request.additional_data?.client_sector !== 'n/a') && (
+                      <>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                        <span className="font-bold text-indigo-700">{request.additional_data?.client_sector}</span>
+                      </>
+                    )}
+                    {Boolean(request.additional_data?.client_division) && (
+                      <>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                        <span className="font-bold text-slate-600">{request.additional_data?.client_division}</span>
+                      </>
+                    )}
+                    {Boolean(request.additional_data?.client_department) && (
+                      <>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                        <span className="font-extrabold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-lg border border-blue-200/60">
+                          {request.additional_data?.client_department}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Full Readable Metadata Cards (No Truncation) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Client Name */}
+                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1">
+                    CLIENT NAME
+                  </span>
+                  <p className="text-sm font-bold text-slate-900 break-words leading-relaxed">
+                    {request.client_name || '-'}
+                  </p>
+                </div>
+
+                {/* Email */}
+                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1">
+                    EMAIL
+                  </span>
+                  <p className="text-sm font-bold text-slate-900 break-words leading-relaxed">
+                    {request.client_email || '-'}
+                  </p>
+                </div>
+
+                {/* All Additional Form Data Fields (Untruncated, Full Width for Long Answers) */}
+                {request.additional_data &&
+                  Object.entries(request.additional_data)
+                    .filter(([k, v]) => {
+                      if (v === null || v === undefined || v === '' || typeof v === 'object') return false;
+                      const lower = k.toLowerCase();
+                      if (lower.endsWith('_id') || lower === 'id' || lower.endsWith('_ids')) return false;
+                      if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'description', 'detailed_description'].includes(lower)) return false;
+                      if (lower.includes('kanban')) return false;
+                      if (lower === 'service_display_label' && request.additional_data?.service_name) return false;
+                      return true;
+                    })
+                    .map(([k, v]) => {
+                      const labelMap: Record<string, string> = {
+                        requester_name: 'REQUESTER (HEAD UNIT)',
+                        requester_unit: 'ORIGIN UNIT',
+                        origin_staff_name: 'ASSIGNED ORIGIN STAFF',
+                        priority: 'PRIORITY',
+                        parent_ticket_no: 'PARENT JOB TICKET',
+                        work_nature: 'WORK CLASSIFICATION',
+                        client_company: 'COMPANY',
+                        client_sector: 'SECTOR',
+                        client_division: 'DIVISION',
+                        client_department: 'DEPARTMENT / UNIT',
+                        platorm: 'PLATFORM',
+                      };
+                      const displayLabel = labelMap[k] || k.replace(/_/g, ' ').toUpperCase();
+                      let valStr = k === 'priority' ? String(v).toUpperCase() : String(v);
+                      if (k === 'work_nature') {
+                        valStr = v === 'operational_duty' ? 'Operational & Official Duty' : 'Creative Output';
+                      }
+                      const isLongContent = valStr.length > 42 || displayLabel.length > 40 || valStr.includes('\n');
+
+                      return (
+                        <div
+                          key={k}
+                          className={`bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs ${
+                            isLongContent ? 'md:col-span-2' : ''
+                          }`}
+                        >
+                          <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1 leading-snug">
+                            {displayLabel}
+                          </span>
+                          <p className="text-sm font-bold text-slate-900 whitespace-pre-wrap break-words leading-relaxed">
+                            {valStr}
+                          </p>
+                        </div>
+                      );
+                    })}
+              </div>
+
+              {/* Full Detailed Description */}
+              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-blue-200/70 shadow-2xs">
+                <span className="text-[10px] font-extrabold text-blue-600 uppercase tracking-wider block mb-1.5">
+                  DETAILED DESCRIPTION
+                </span>
+                <p className="text-sm font-semibold text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
+                  {request.description || 'No description provided.'}
+                </p>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-4 bg-white border-t border-slate-100 flex items-center justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowRequirementsModal(false)}
+                className="btn btn-sm bg-slate-900 hover:bg-slate-800 text-white border-none rounded-xl font-extrabold text-xs px-5 h-10"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
