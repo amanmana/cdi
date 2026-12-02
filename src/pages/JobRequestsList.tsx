@@ -59,6 +59,7 @@ export const JobRequestsList: React.FC = () => {
   const [showSelfModal, setShowSelfModal] = useState(false);
   const [selfWorkNature, setSelfWorkNature] = useState<'deliverable' | 'operational'>('deliverable');
   const [selfTitle, setSelfTitle] = useState('');
+  const [selfClientName, setSelfClientName] = useState('');
   const [selfOrgSelection, setSelfOrgSelection] = useState<OrgSelection>({
     company: '',
     sector: '',
@@ -93,6 +94,7 @@ export const JobRequestsList: React.FC = () => {
   const handleOpenDirectTaskModal = () => {
     setSelfWorkNature('deliverable');
     setSelfTitle('');
+    setSelfClientName('');
     setSelfOrgSelection({ company: '', sector: '', division: '', department: '' });
     setSelfProject('');
     setSelfProjectId('');
@@ -308,13 +310,15 @@ export const JobRequestsList: React.FC = () => {
           : selfOrgSelection.department
         : selfOrgSelection.company || '';
 
+      const finalClientName = selfClientName.trim() || derivedClientName;
+
       const res = await fetch('/api/job-requests/self-initiated', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           title: selfTitle.trim(),
           description: selfDescription.trim(),
-          client_name: derivedClientName,
+          client_name: finalClientName,
           client_company: selfOrgSelection.company || null,
           client_sector: selfOrgSelection.sector || null,
           client_division: selfOrgSelection.division || null,
@@ -334,6 +338,7 @@ export const JobRequestsList: React.FC = () => {
         setShowSelfModal(false);
         setSelfWorkNature('deliverable');
         setSelfTitle('');
+        setSelfClientName('');
         setSelfOrgSelection({ company: '', sector: '', division: '', department: '' });
         setSelfProject('');
         setSelfProjectId('');
@@ -1464,7 +1469,40 @@ export const JobRequestsList: React.FC = () => {
                 />
               </div>
 
-              {/* 2. APPLICANT ORGANIZATION & DEPARTMENT (Full 100% width like public form) */}
+              {/* 2. CLIENT NAME (Smart Combobox with Saved Dropdown) */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                    CLIENT NAME
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fetchPresets();
+                      setPresetsTab('client');
+                      setShowManagePresetsModal(true);
+                    }}
+                    className="text-[10px] font-extrabold text-purple-600 hover:text-purple-800 hover:underline flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3 h-3 text-purple-500" /> Manage List
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  list="client-suggestions-list"
+                  placeholder="e.g., En. Ahmad / Requestor Name..."
+                  value={selfClientName}
+                  onChange={(e) => setSelfClientName(e.target.value)}
+                  className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-purple-600"
+                />
+                <datalist id="client-suggestions-list">
+                  {presetClients.map((c, idx) => (
+                    <option key={idx} value={c} />
+                  ))}
+                </datalist>
+              </div>
+
+              {/* 3. APPLICANT ORGANIZATION & DEPARTMENT (Full 100% width like public form) */}
               <div>
                 <OrgSelector
                   value={selfOrgSelection}
