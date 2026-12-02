@@ -31,6 +31,7 @@ import {
   Layers,
   User,
   RotateCcw,
+  RotateCw,
   Eye,
   ArrowRight,
   ChevronRight,
@@ -61,6 +62,15 @@ export const JobRequestDetail: React.FC = () => {
 
   // Full Project Requirements & Client Details Modal State
   const [showRequirementsModal, setShowRequirementsModal] = useState(false);
+
+  // Interactive 3D Flip State for Team Assignment Staff Cards
+  const [flippedStaffCards, setFlippedStaffCards] = useState<Record<number, boolean>>({});
+  const toggleStaffCardFlip = (staffId: number) => {
+    setFlippedStaffCards((prev) => ({
+      ...prev,
+      [staffId]: !prev[staffId],
+    }));
+  };
   const [rejectReason, setRejectReason] = useState('');
 
   // Mark as Done Modal State
@@ -2402,18 +2412,26 @@ export const JobRequestDetail: React.FC = () => {
               </div>
 
               {data.staffDetails && data.staffDetails.length > 0 ? (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3.5 sm:gap-4 pt-1">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-3.5 sm:gap-4 pt-1">
                   {data.staffDetails.map((s: any) => {
                     const tText = staffTasks[s.id];
                     const isSelf = Number(s.id) === Number(user?.id);
+                    const isFlipped = Boolean(flippedStaffCards[s.id]);
 
-                    // Semantic subtle gradient theme with darker top
+                    // Semantic subtle gradient front + Dark Executive Back theme per unit
                     const u = (s.unit || '').toLowerCase().trim();
                     let theme = {
                       cardBg: 'bg-gradient-to-b from-slate-200/80 via-slate-50/50 to-white hover:from-slate-200',
                       border: isSelf ? 'border-blue-400 ring-2 ring-blue-500/25 shadow-sm' : 'border-slate-200/90 hover:border-slate-300 shadow-2xs',
                       avatarBg: isSelf ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-200 text-slate-700 border border-slate-300/80 shadow-2xs',
-                      taskBoxBg: 'bg-white/90 border-slate-200/70 text-slate-800 shadow-2xs',
+                      frontCueText: 'text-blue-700',
+                      frontCueIcon: 'bg-blue-100/90 text-blue-700 border-blue-200/80',
+                      backBg: 'bg-gradient-to-br from-[#090d16] via-[#111827] to-[#1e3a8a]',
+                      backBorder: 'border-blue-400/40',
+                      backGlow: 'bg-blue-500/20',
+                      backAvatarBg: 'bg-blue-500/25 border-blue-400/40 text-blue-200',
+                      backBadge: 'bg-blue-500/20 text-blue-200 border-blue-400/30',
+                      backUnitText: 'text-blue-300/90',
                     };
 
                     if (u.includes('social') || u.includes('socmed')) {
@@ -2421,113 +2439,223 @@ export const JobRequestDetail: React.FC = () => {
                         cardBg: 'bg-gradient-to-b from-emerald-100/90 via-emerald-50/50 to-white hover:from-emerald-100',
                         border: isSelf ? 'border-emerald-400 ring-2 ring-emerald-500/25 shadow-sm' : 'border-emerald-200/90 hover:border-emerald-300 shadow-2xs',
                         avatarBg: isSelf ? 'bg-emerald-600 text-white shadow-xs' : 'bg-emerald-500/15 text-emerald-800 border border-emerald-300/80 shadow-2xs',
-                        taskBoxBg: 'bg-white/90 border-emerald-100 text-emerald-950 shadow-2xs',
+                        frontCueText: 'text-emerald-700',
+                        frontCueIcon: 'bg-emerald-100/90 text-emerald-700 border-emerald-200/80',
+                        backBg: 'bg-gradient-to-br from-[#090f1a] via-[#0f172a] to-[#064e3b]',
+                        backBorder: 'border-emerald-400/40',
+                        backGlow: 'bg-emerald-500/20',
+                        backAvatarBg: 'bg-emerald-500/25 border-emerald-400/40 text-emerald-200',
+                        backBadge: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30',
+                        backUnitText: 'text-emerald-300/90',
                       };
                     } else if (u.includes('graphic') || u.includes('web') || u.includes('design')) {
                       theme = {
                         cardBg: 'bg-gradient-to-b from-indigo-100/90 via-indigo-50/50 to-white hover:from-indigo-100',
                         border: isSelf ? 'border-indigo-400 ring-2 ring-indigo-500/25 shadow-sm' : 'border-indigo-200/90 hover:border-indigo-300 shadow-2xs',
                         avatarBg: isSelf ? 'bg-indigo-600 text-white shadow-xs' : 'bg-indigo-500/15 text-indigo-800 border border-indigo-300/80 shadow-2xs',
-                        taskBoxBg: 'bg-white/90 border-indigo-100 text-indigo-950 shadow-2xs',
+                        frontCueText: 'text-indigo-700',
+                        frontCueIcon: 'bg-indigo-100/90 text-indigo-700 border-indigo-200/80',
+                        backBg: 'bg-gradient-to-br from-[#090d16] via-[#111827] to-[#312e81]',
+                        backBorder: 'border-indigo-400/40',
+                        backGlow: 'bg-indigo-500/25',
+                        backAvatarBg: 'bg-indigo-500/25 border-indigo-400/40 text-indigo-200',
+                        backBadge: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/30',
+                        backUnitText: 'text-indigo-300/90',
                       };
                     } else if (u.includes('event')) {
                       theme = {
                         cardBg: 'bg-gradient-to-b from-amber-100/90 via-amber-50/50 to-white hover:from-amber-100',
                         border: isSelf ? 'border-amber-400 ring-2 ring-amber-500/25 shadow-sm' : 'border-amber-200/90 hover:border-amber-300 shadow-2xs',
                         avatarBg: isSelf ? 'bg-amber-600 text-white shadow-xs' : 'bg-amber-500/15 text-amber-800 border border-amber-300/80 shadow-2xs',
-                        taskBoxBg: 'bg-white/90 border-amber-100 text-amber-950 shadow-2xs',
+                        frontCueText: 'text-amber-700',
+                        frontCueIcon: 'bg-amber-100/90 text-amber-700 border-amber-200/80',
+                        backBg: 'bg-gradient-to-br from-[#0f1117] via-[#18181b] to-[#78350f]',
+                        backBorder: 'border-amber-400/40',
+                        backGlow: 'bg-amber-500/20',
+                        backAvatarBg: 'bg-amber-500/25 border-amber-400/40 text-amber-200',
+                        backBadge: 'bg-amber-500/20 text-amber-200 border-amber-400/30',
+                        backUnitText: 'text-amber-300/90',
                       };
                     } else if (u.includes('video') || u.includes('media') || u.includes('photo') || u.includes('audio') || u.includes('multimedia')) {
                       theme = {
                         cardBg: 'bg-gradient-to-b from-rose-100/90 via-rose-50/50 to-white hover:from-rose-100',
                         border: isSelf ? 'border-rose-400 ring-2 ring-rose-500/25 shadow-sm' : 'border-rose-200/90 hover:border-rose-300 shadow-2xs',
                         avatarBg: isSelf ? 'bg-rose-600 text-white shadow-xs' : 'bg-rose-500/15 text-rose-800 border border-rose-300/80 shadow-2xs',
-                        taskBoxBg: 'bg-white/90 border-rose-100 text-rose-950 shadow-2xs',
+                        frontCueText: 'text-rose-700',
+                        frontCueIcon: 'bg-rose-100/90 text-rose-700 border-rose-200/80',
+                        backBg: 'bg-gradient-to-br from-[#0f0c14] via-[#18121e] to-[#881337]',
+                        backBorder: 'border-rose-400/40',
+                        backGlow: 'bg-rose-500/20',
+                        backAvatarBg: 'bg-rose-500/25 border-rose-400/40 text-rose-200',
+                        backBadge: 'bg-rose-500/20 text-rose-200 border-rose-400/30',
+                        backUnitText: 'text-rose-300/90',
                       };
                     } else if (u.includes('writer') || u.includes('content') || u.includes('comm') || u.includes('corporate')) {
                       theme = {
                         cardBg: 'bg-gradient-to-b from-sky-100/90 via-sky-50/50 to-white hover:from-sky-100',
                         border: isSelf ? 'border-sky-400 ring-2 ring-sky-500/25 shadow-sm' : 'border-sky-200/90 hover:border-sky-300 shadow-2xs',
                         avatarBg: isSelf ? 'bg-sky-600 text-white shadow-xs' : 'bg-sky-500/15 text-sky-800 border border-sky-300/80 shadow-2xs',
-                        taskBoxBg: 'bg-white/90 border-sky-100 text-sky-950 shadow-2xs',
+                        frontCueText: 'text-sky-700',
+                        frontCueIcon: 'bg-sky-100/90 text-sky-700 border-sky-200/80',
+                        backBg: 'bg-gradient-to-br from-[#090f1a] via-[#0f172a] to-[#0c4a6e]',
+                        backBorder: 'border-sky-400/40',
+                        backGlow: 'bg-sky-500/20',
+                        backAvatarBg: 'bg-sky-500/25 border-sky-400/40 text-sky-200',
+                        backBadge: 'bg-sky-500/20 text-sky-200 border-sky-400/30',
+                        backUnitText: 'text-sky-300/90',
                       };
                     }
 
                     return (
                       <div
                         key={s.id}
-                        className={`group relative min-h-[180px] min-w-0 overflow-hidden flex flex-col justify-between p-4 rounded-3xl border transition-all duration-200 hover:shadow-md ${theme.cardBg} ${theme.border}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isFlipped}
+                        aria-label={`${s.name} — ${isFlipped ? 'Flip back to profile' : 'Flip to view assigned task'}`}
+                        onClick={() => toggleStaffCardFlip(s.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleStaffCardFlip(s.id);
+                          }
+                        }}
+                        className="flip-card-scene group h-[200px] min-w-0 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-3xl"
                       >
-                        <div className="min-w-0">
-                          {/* Top Row: Avatar on Left + Status Badge on Right */}
-                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                            <div className="relative shrink-0">
-                              <div
-                                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full font-black text-sm flex items-center justify-center overflow-hidden shrink-0 shadow-2xs transition-transform group-hover:scale-105 ${theme.avatarBg}`}
-                              >
-                                {s.avatar_url ? (
-                                  <img src={s.avatar_url} alt={s.name} className="w-full h-full object-cover" />
+                        <div className={`flip-card-inner ${isFlipped ? 'is-flipped' : ''}`}>
+                          {/* FRONT FACE (Opsyen A: Clean Profile + Interactive Flip Cue) */}
+                          <div
+                            className={`flip-card-face rounded-3xl border p-4 flex flex-col justify-between overflow-hidden transition-shadow duration-300 group-hover:shadow-lg ${
+                              isFlipped ? 'pointer-events-none' : ''
+                            } ${theme.cardBg} ${theme.border}`}
+                          >
+                            <div className="min-w-0">
+                              {/* Top Row: Avatar on Left + Status Badge on Right */}
+                              <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                <div className="relative shrink-0">
+                                  <div
+                                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full font-black text-sm flex items-center justify-center overflow-hidden shrink-0 shadow-2xs transition-transform duration-300 group-hover:scale-105 ${theme.avatarBg}`}
+                                  >
+                                    {s.avatar_url ? (
+                                      <img src={s.avatar_url} alt={s.name} className="w-full h-full object-cover" />
+                                    ) : (
+                                      <span>{s.name.charAt(0).toUpperCase()}</span>
+                                    )}
+                                  </div>
+                                  {s.is_done && (
+                                    <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center ring-2 ring-white">
+                                      <CheckCircle2 className="w-2.5 h-2.5" />
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Status Badge in Top Right */}
+                                {s.is_done ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-emerald-600 bg-emerald-600 text-white text-[9.5px] font-black uppercase tracking-wider shadow-2xs shrink-0 whitespace-nowrap">
+                                    <CheckCircle2 className="w-2.5 h-2.5 text-white shrink-0" />
+                                    DONE
+                                  </span>
                                 ) : (
-                                  <span>{s.name.charAt(0).toUpperCase()}</span>
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-amber-300/90 bg-amber-100 text-amber-900 text-[9.5px] font-extrabold uppercase tracking-wider shadow-2xs shrink-0 whitespace-nowrap">
+                                    <Clock className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                                    PENDING
+                                  </span>
                                 )}
                               </div>
-                              {s.is_done && (
-                                <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center ring-2 ring-white">
-                                  <CheckCircle2 className="w-2.5 h-2.5" />
+
+                              {/* Middle: Name & Unit */}
+                              <div className="mt-3 space-y-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <h4 className="text-base font-bold text-blue-600 tracking-tight truncate group-hover:text-blue-700 transition-colors">
+                                    {s.name}
+                                  </h4>
+                                  {isSelf && (
+                                    <span className="bg-blue-600 text-white font-extrabold text-[8.5px] uppercase px-1.5 py-0.5 rounded-md tracking-wider shrink-0 shadow-2xs">
+                                      YOU
+                                    </span>
+                                  )}
+                                </div>
+
+                                <p className="text-xs text-slate-500 font-semibold truncate">
+                                  {s.unit ? `${s.unit} Unit` : 'Creative Specialist'}
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* Bottom Interactive Flip Cue (Clean Opsyen A) */}
+                            <div className="mt-auto pt-2.5 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                              <span className={`text-[10px] font-extrabold uppercase tracking-wider truncate ${tText ? theme.frontCueText : 'text-slate-400'}`}>
+                                {tText ? 'View Assigned Task' : 'No Task Brief'}
+                              </span>
+                              <span
+                                className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 shadow-2xs transition-all duration-300 group-hover:scale-110 ${theme.frontCueIcon}`}
+                                title="Click to flip card"
+                              >
+                                <RotateCw className="w-3 h-3 transition-transform duration-500 group-hover:rotate-180" />
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* BACK FACE (Gaya 1: Dark Executive Back with Full Scrollable Task) */}
+                          <div
+                            className={`flip-card-face flip-card-back rounded-3xl border p-4 flex flex-col justify-between overflow-hidden shadow-xl text-white ${
+                              !isFlipped ? 'pointer-events-none' : ''
+                            } ${theme.backBg} ${theme.backBorder}`}
+                          >
+                            {/* Subtle Ambient Corner Glow */}
+                            <div className={`absolute -top-10 -right-10 w-28 h-28 rounded-full blur-2xl pointer-events-none ${theme.backGlow}`} />
+
+                            {/* Mini Staff Header */}
+                            <div className="relative z-10 flex items-center justify-between gap-2 border-b border-white/15 pb-2 shrink-0">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className={`w-6 h-6 rounded-full border font-black text-[10px] flex items-center justify-center overflow-hidden shrink-0 ${theme.backAvatarBg}`}>
+                                  {s.avatar_url ? (
+                                    <img src={s.avatar_url} alt={s.name} className="w-full h-full object-cover" />
+                                  ) : (
+                                    <span>{s.name.charAt(0).toUpperCase()}</span>
+                                  )}
+                                </div>
+                                <span className="text-xs font-extrabold text-white truncate">
+                                  {s.name}
                                 </span>
+                              </div>
+                              <span className={`text-[8.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${theme.backBadge}`}>
+                                TASK BRIEF
+                              </span>
+                            </div>
+
+                            {/* Scrollable Full Untruncated Assigned Task */}
+                            <div
+                              className="relative z-10 my-2 flex-1 overflow-y-auto flip-card-back-scroll pr-1 select-text"
+                              onClick={(e) => {
+                                // Allow scrolling/selecting text cleanly while still letting clicks flip back if user didn't drag-select text
+                                if (window.getSelection()?.toString()) {
+                                  e.stopPropagation();
+                                }
+                              }}
+                            >
+                              {tText ? (
+                                <p className="text-xs font-medium text-slate-100 leading-relaxed whitespace-pre-wrap break-words">
+                                  {tText}
+                                </p>
+                              ) : (
+                                <p className="text-xs text-slate-400 font-medium italic leading-relaxed">
+                                  No specific task assigned yet.
+                                </p>
                               )}
                             </div>
 
-                            {/* Status Badge in Top Right */}
-                            {s.is_done ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-emerald-600 bg-emerald-600 text-white text-[9.5px] font-black uppercase tracking-wider shadow-2xs shrink-0 whitespace-nowrap">
-                                <CheckCircle2 className="w-2.5 h-2.5 text-white shrink-0" />
-                                DONE
+                            {/* Footer with Unit Label & Flip Back Pill */}
+                            <div className="relative z-10 pt-2 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
+                              <span className={`text-[9.5px] font-bold truncate ${theme.backUnitText}`}>
+                                {s.unit ? `${s.unit} Unit` : 'Creative Specialist'}
                               </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-amber-300/90 bg-amber-100 text-amber-900 text-[9.5px] font-extrabold uppercase tracking-wider shadow-2xs shrink-0 whitespace-nowrap">
-                                <Clock className="w-2.5 h-2.5 text-amber-600 shrink-0" />
-                                PENDING
+                              <span className="inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 text-white text-[9.5px] font-extrabold px-2 py-0.5 rounded-lg border border-white/15 transition-colors shrink-0 whitespace-nowrap">
+                                <RotateCcw className="w-2.5 h-2.5" />
+                                Flip Back
                               </span>
-                            )}
-                          </div>
-
-                          {/* Middle: Name & Unit */}
-                          <div className="mt-2.5 space-y-0.5">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <h4 className="text-base font-bold text-blue-600 tracking-tight truncate group-hover:text-blue-700 transition-colors">
-                                {s.name}
-                              </h4>
-                              {isSelf && (
-                                <span className="bg-blue-600 text-white font-extrabold text-[8.5px] uppercase px-1.5 py-0.5 rounded-md tracking-wider shrink-0 shadow-2xs">
-                                  YOU
-                                </span>
-                              )}
                             </div>
-
-                            <p className="text-xs text-slate-500 font-semibold truncate">
-                              {s.unit ? `${s.unit} Unit` : 'Creative Specialist'}
-                            </p>
                           </div>
-                        </div>
-
-                        {/* Balanced Horizontal Divider In-Between Text Atas & Bawah */}
-                        <div className="border-t border-slate-200/70 my-3"></div>
-
-                        {/* Bottom: Task Details */}
-                        <div className="mt-auto">
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-0.5">
-                            ASSIGNED TASK
-                          </span>
-                          {tText ? (
-                            <p className="text-xs text-slate-900 font-semibold truncate">
-                              {tText}
-                            </p>
-                          ) : (
-                            <p className="text-xs text-slate-400 font-medium italic truncate">
-                              No specific task assigned
-                            </p>
-                          )}
                         </div>
                       </div>
                     );
