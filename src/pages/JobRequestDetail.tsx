@@ -1138,6 +1138,11 @@ export const JobRequestDetail: React.FC = () => {
     (typeof request?.client_name === 'string' && request.client_name.startsWith('Self-Initiated'))
   );
 
+  const selfTaskCreatorLog = (data?.logs || []).find((l: any) => l.action === 'SELF_TASK_CREATED');
+  const selfTaskCreatorId = request?.additional_data?.created_by_id ?? selfTaskCreatorLog?.actor_id ?? null;
+  const selfTaskCreatorName = request?.additional_data?.created_by_name || selfTaskCreatorLog?.actor_name || null;
+  const isSelfTaskCreator = Boolean(selfTaskCreatorId && user?.id && Number(selfTaskCreatorId) === Number(user.id));
+
   const managedUnits: string[] = (user as any)?.managed_units || [];
   const managedUnitIds: number[] = (user as any)?.managed_unit_ids || [];
   const userDeptId = (user as any)?.managed_department_id || (user as any)?.department_id || (user as any)?.acting_manager_department_id;
@@ -1486,7 +1491,7 @@ export const JobRequestDetail: React.FC = () => {
         if (v === null || v === undefined || v === '' || typeof v === 'object') return;
         const lower = k.toLowerCase();
         if (lower.endsWith('_id') || lower === 'id' || lower.endsWith('_ids')) return;
-        if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests'].includes(lower)) return;
+        if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'created_by_id', 'created_by_name'].includes(lower)) return;
         if (lower.includes('kanban')) return;
         if (combinedFields[k] === undefined) {
           combinedFields[k] = v;
@@ -1592,12 +1597,15 @@ export const JobRequestDetail: React.FC = () => {
     return false;
   };
 
-  // Strictly origin manager or admin can update timeline (Pilihan A)
+  // Timeline edit authorization
   const canEditTimeline = (() => {
-    // For Self-Initiated tasks (Pilihan C: Strictly Admin and assigned Staff owner can edit; Director, Manager, and Unit Head are Read-Only)
+    // For Self-Initiated / Direct Work Tasks (Opsyen B — Hybrid Creator Flexibility):
+    // Admin, Director, Unit Head, Department Manager, or the actual Creator can edit timeline.
+    // Staff assigned by a Head Unit / Manager (not the creator) remain Read-Only.
     if (isSelfTask) {
-      if (user?.role === 'admin') return true;
-      if (isAssignedStaff) return true;
+      if (user?.role === 'admin' || user?.role === 'director') return true;
+      if (isRequestUnitHead || isDepartmentManagerForJob) return true;
+      if (isSelfTaskCreator) return true;
       return false;
     }
 
@@ -2756,7 +2764,7 @@ export const JobRequestDetail: React.FC = () => {
                       // Hide raw database IDs
                       if (lower.endsWith('_id') || lower === 'id' || lower.endsWith('_ids')) return false;
                       // Hide internal routing/type flags
-                      if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'description', 'detailed_description'].includes(lower)) return false;
+                      if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'description', 'detailed_description', 'created_by_id', 'created_by_name'].includes(lower)) return false;
                       // Hide internal Unit Kanban operational workflow states (unit-level tracking)
                       if (lower.includes('kanban')) return false;
                       // Hide duplicate service display label if service_name exists
@@ -3404,7 +3412,7 @@ export const JobRequestDetail: React.FC = () => {
                       </span>
                     </div>
                     <p className="text-[11px] text-purple-900/80 font-medium leading-relaxed">
-                      This task was recorded directly by staff ({data?.staffDetails?.map((s: any) => s.name).join(', ') || request?.client_name}) as an operational / self-initiated duty. Manager approval is not required.
+                      This task was recorded directly by {selfTaskCreatorName || data?.staffDetails?.map((s: any) => s.name).join(', ') || request?.client_name} as an operational / self-initiated duty. Manager approval is not required.
                     </p>
                   </div>
                 )}
@@ -6711,7 +6719,7 @@ export const JobRequestDetail: React.FC = () => {
                       if (v === null || v === undefined || v === '' || typeof v === 'object') return false;
                       const lower = k.toLowerCase();
                       if (lower.endsWith('_id') || lower === 'id' || lower.endsWith('_ids')) return false;
-                      if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'description', 'detailed_description'].includes(lower)) return false;
+                      if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'description', 'detailed_description', 'created_by_id', 'created_by_name'].includes(lower)) return false;
                       if (lower.includes('kanban')) return false;
                       if (lower === 'service_display_label' && request.additional_data?.service_name) return false;
                       return true;

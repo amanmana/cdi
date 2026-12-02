@@ -1596,6 +1596,8 @@ jobRequestsRouter.post('/self-initiated', async (c) => {
 
     let additionalDataObj: any = {
       is_direct_task: true,
+      created_by_id: user.id,
+      created_by_name: user.name,
     };
     if (custom_fields_data && typeof custom_fields_data === 'object' && Object.keys(custom_fields_data).length > 0) {
       additionalDataObj = {
@@ -3285,14 +3287,39 @@ jobRequestsRouter.post('/:id/update-timeline', async (c) => {
     (typeof request.client_name === 'string' && request.client_name.startsWith('Self-Initiated'))
   );
 
+  const isUnitHeadForRequest = Boolean(user.is_unit_head) && (
+    (request.unit_id && userManagedUnitIds.includes(Number(request.unit_id))) ||
+    (request.unit && userManagedUnits.some((u: string) => u.toLowerCase().trim() === request.unit.toLowerCase().trim())) ||
+    (request.unit_id && user.unit_id && String(user.unit_id) === String(request.unit_id)) ||
+    (request.unit && user.unit && user.unit.toLowerCase().trim() === request.unit.toLowerCase().trim())
+  );
+  const isDeptManagerForRequest = (user.role === 'manager' || user.is_acting_manager) && Boolean(
+    (request.department_id && userDeptId && String(request.department_id) === String(userDeptId)) ||
+    (request.unit && userManagedUnits.some((u: string) => u.toLowerCase().trim() === request.unit.toLowerCase().trim()))
+  );
+
   let canEditTimeline = false;
   if (isSelfTask) {
-    // Pilihan C: Strictly Admin and assigned Staff owner can edit; Director, Manager, and Unit Head are Read-Only
-    const assignedIds = request.assigned_staff_ids
-      ? request.assigned_staff_ids.split(',').map((id: string) => Number(id.trim()))
-      : [];
-    const isStaffOwner = assignedIds.includes(Number(user.id)) || (request.created_by && Number(request.created_by) === Number(user.id));
-    canEditTimeline = user.role === 'admin' || isStaffOwner;
+    // Opsyen B (Hybrid Creator Flexibility):
+    // Admin, Director, Unit Head, Department Manager, or the actual Creator can edit timeline.
+    // Staff assigned by a Head Unit / Manager (non-creator) remain Read-Only.
+    let creatorId: number | null = addData.created_by_id ? Number(addData.created_by_id) : null;
+    if (!creatorId) {
+      const creatorLog = await db
+        .prepare(`SELECT actor_id FROM workflow_logs WHERE job_request_id = ? AND action = 'SELF_TASK_CREATED' ORDER BY id ASC LIMIT 1`)
+        .bind(request.id)
+        .first<{ actor_id: number }>();
+      if (creatorLog?.actor_id) {
+        creatorId = Number(creatorLog.actor_id);
+      }
+    }
+    const isCreator = Boolean(creatorId && Number(creatorId) === Number(user.id));
+    canEditTimeline =
+      user.role === 'admin' ||
+      user.role === 'director' ||
+      isUnitHeadForRequest ||
+      isDeptManagerForRequest ||
+      isCreator;
   } else if (user.role === 'admin' || user.role === 'director') {
     canEditTimeline = true;
   } else if (request.status === 'manager_approval') {
@@ -3309,22 +3336,12 @@ jobRequestsRouter.post('/:id/update-timeline', async (c) => {
     const isOriginDeptManager = (user.role === 'manager' || user.is_acting_manager) && Boolean(originDeptId && userDeptId && String(originDeptId) === String(userDeptId));
     canEditTimeline = isOriginUnitHead || isOriginDeptManager;
   } else {
-    const isUnitHeadForRequest = Boolean(user.is_unit_head) && (
-      (request.unit_id && userManagedUnitIds.includes(Number(request.unit_id))) ||
-      (request.unit && userManagedUnits.some((u: string) => u.toLowerCase().trim() === request.unit.toLowerCase().trim())) ||
-      (request.unit_id && user.unit_id && String(user.unit_id) === String(request.unit_id)) ||
-      (request.unit && user.unit && user.unit.toLowerCase().trim() === request.unit.toLowerCase().trim())
-    );
-    const isDeptManagerForRequest = (user.role === 'manager' || user.is_acting_manager) && Boolean(
-      (request.department_id && userDeptId && String(request.department_id) === String(userDeptId)) ||
-      (request.unit && userManagedUnits.some((u: string) => u.toLowerCase().trim() === request.unit.toLowerCase().trim()))
-    );
     canEditTimeline = isUnitHeadForRequest || isDeptManagerForRequest;
   }
 
   if (!canEditTimeline) {
     return c.json({ 
-      error: 'Forbidden: Tarikh akhir (timeline) projek ini hanya boleh diubah oleh Pengurus/Ketua Unit Pemohon atau Pentadbir Sistem.' 
+      error: 'Forbidden: Tarikh akhir (timeline) projek ini hanya boleh diubah oleh Ketua Unit, Pengurus, Pengarah, Pentadbir, atau pencipta asal tugasan kendiri.' 
     }, 403);
   }
 
