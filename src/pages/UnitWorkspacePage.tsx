@@ -3,6 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ReportsPage } from './ReportsPage';
 import { SocialMediaReports } from '../components/SocialMediaReports';
+import { UnitClientAnalytics } from '../components/UnitClientAnalytics';
 import {
   FolderKanban,
   Calendar as CalendarIcon,
@@ -1426,6 +1427,18 @@ export const UnitWorkspacePage: React.FC<{ defaultTab?: string }> = ({ defaultTa
         >
           <BarChart3 className="w-4 h-4" />
           <span>Charts & Metrics</span>
+        </button>
+
+        <button
+          onClick={() => handleTabChange('clients')}
+          className={`flex items-center gap-2 px-5 py-3 rounded-2xl font-black text-xs uppercase tracking-wider transition-all ${
+            activeTab === 'clients'
+              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/70'
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          <span>Client Analytics</span>
         </button>
 
         <button
@@ -3136,6 +3149,11 @@ export const UnitWorkspacePage: React.FC<{ defaultTab?: string }> = ({ defaultTa
             </div>
           </div>
         </div>
+      )}
+
+      {/* 5B. TAB: CLIENT ANALYTICS (Unit-Scoped Organization & Department Utilization) */}
+      {activeTab === 'clients' && (
+        <UnitClientAnalytics unitName={currentUnit} unitJobs={unitJobs} />
       )}
 
       {/* 6. TAB 4: REPORTS HUB (Universal for all Units & Roles) */}
