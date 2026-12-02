@@ -6,7 +6,6 @@ import {
   BarChart3,
   Calendar,
   Download,
-  Printer,
   Layers,
   Share2,
   User,
@@ -457,6 +456,7 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
   // Chart visual presentation: 'clustered' (Excel replica) vs 'stacked'
   const [chartStyle, setChartStyle] = useState<'clustered' | 'stacked'>('clustered');
   const [hoveredChartPoint, setHoveredChartPoint] = useState<{ pillar: string; month: string; val: number; x: number; y: number } | null>(null);
+  const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
 
   // 1. Extract Years available in the dataset
   const availableYears = useMemo(() => {
@@ -956,85 +956,151 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
     document.body.removeChild(link);
   };
 
-  // Section-specific PDF / Print Handler (clean landscape executive preview)
-  const handlePrintSection = (elementId: string, title: string) => {
+  // Direct PDF Download Handler (generates crisp A4 landscape executive PDF without opening print dialog)
+  const handlePrintSection = async (elementId: string, title: string) => {
     const elem = document.getElementById(elementId);
-    if (!elem) {
-      window.print();
-      return;
+    if (!elem || exportingPdfId) return;
+
+    setExportingPdfId(elementId);
+    try {
+      const [{ jsPDF }, { toPng }] = await Promise.all([
+        import('jspdf'),
+        import('html-to-image'),
+      ]);
+
+      // Ensure wide tables/charts are captured at full unclipped width
+      const scrollChild = elem.querySelector('.overflow-x-auto') as HTMLElement | null;
+      const captureWidth = Math.max(
+        elem.offsetWidth,
+        scrollChild ? scrollChild.scrollWidth + 32 : 0
+      );
+
+      const captureOptions = {
+        pixelRatio: 2,
+        backgroundColor: '#ffffff',
+        cacheBust: true,
+        width: captureWidth,
+        style: {
+          overflow: 'visible',
+          width: `${captureWidth}px`,
+          maxWidth: 'none',
+        },
+        filter: (node: HTMLElement) => {
+          if (!(node instanceof HTMLElement)) return true;
+          if (node.dataset?.pdfIgnore === 'true') return false;
+          if (node.classList?.contains('no-print')) return false;
+          if (node.tagName === 'BUTTON') return false;
+          return true;
+        },
+      };
+
+      let dataUrl: string;
+      try {
+        dataUrl = await toPng(elem, captureOptions);
+      } catch {
+        // Fallback if external stylesheet blocks font inspection
+        dataUrl = await toPng(elem, { ...captureOptions, skipFonts: true });
+      }
+
+      // Measure rendered PNG dimensions
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = dataUrl;
+      });
+
+      const pdf = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth(); // 297mm
+      const pageHeight = pdf.internal.pageSize.getHeight(); // 210mm
+      const marginX = 14;
+      const marginTop = 14;
+      const contentWidth = pageWidth - marginX * 2; // 269mm
+
+      // --- Crisp Native Vector Executive Header ---
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8);
+      pdf.setTextColor(79, 70, 229); // indigo-600
+      pdf.text('CORPORATE DIGITAL INNOVATION (CDI)', marginX, marginTop);
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(16);
+      pdf.setTextColor(15, 23, 42); // slate-900
+      pdf.text(title, marginX, marginTop + 7);
+
+      const generatedDate = new Date().toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8.5);
+      pdf.setTextColor(100, 116, 139); // slate-500
+      pdf.text(
+        `Unit: ${currentUnit}   •   Calendar Year: ${selectedYear}   •   Generated on: ${generatedDate}`,
+        marginX,
+        marginTop + 12.5
+      );
+
+      // Right badge pill: EXECUTIVE PRESENTATION REPORT
+      const badgeLabel = 'EXECUTIVE PRESENTATION REPORT';
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.5);
+      const badgeTextWidth = pdf.getTextWidth(badgeLabel);
+      const badgeW = badgeTextWidth + 8;
+      const badgeH = 6;
+      const badgeX = pageWidth - marginX - badgeW;
+      const badgeY = marginTop + 2;
+      pdf.setFillColor(224, 231, 255); // indigo-100
+      pdf.roundedRect(badgeX, badgeY, badgeW, badgeH, 2.5, 2.5, 'F');
+      pdf.setTextColor(55, 48, 163); // indigo-800
+      pdf.text(badgeLabel, badgeX + 4, badgeY + 4.1);
+
+      // Header divider line
+      const dividerY = marginTop + 16.5;
+      pdf.setDrawColor(226, 232, 240); // slate-200
+      pdf.setLineWidth(0.4);
+      pdf.line(marginX, dividerY, pageWidth - marginX, dividerY);
+
+      // --- Place Captured Section Image Proportionally ---
+      const startY = dividerY + 6;
+      const maxImgHeight = pageHeight - startY - 14;
+      const aspectRatio = img.naturalHeight / Math.max(1, img.naturalWidth);
+
+      let drawWidth = contentWidth;
+      let drawHeight = drawWidth * aspectRatio;
+
+      if (drawHeight > maxImgHeight) {
+        drawHeight = maxImgHeight;
+        drawWidth = drawHeight / aspectRatio;
+      }
+
+      const drawX = marginX + (contentWidth - drawWidth) / 2;
+      pdf.addImage(dataUrl, 'PNG', drawX, startY, drawWidth, drawHeight, undefined, 'FAST');
+
+      // --- Footer ---
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7.5);
+      pdf.setTextColor(148, 163, 184); // slate-400
+      pdf.text('CDI Portal — Corporate Communication & Identity', marginX, pageHeight - 7);
+      pdf.text('Page 1 of 1', pageWidth - marginX, pageHeight - 7, { align: 'right' });
+
+      // Direct file download
+      const safeFileName = `${title}_${currentUnit}`
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_|_$/g, '');
+      pdf.save(`${safeFileName}.pdf`);
+    } catch (err) {
+      console.error('Failed to generate direct PDF:', err);
+      alert('Failed to generate PDF file. Please try again.');
+    } finally {
+      setExportingPdfId(null);
     }
-
-    const printWindow = window.open('', '_blank', 'width=1100,height=850');
-    if (!printWindow) {
-      window.print();
-      return;
-    }
-
-    const clonedElem = elem.cloneNode(true) as HTMLElement;
-    clonedElem.querySelectorAll('.no-print, button').forEach((el) => el.remove());
-
-    const contentHtml = clonedElem.innerHTML;
-
-    printWindow.document.open();
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>${title} - ${selectedYear}</title>
-          <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css">
-          <style>
-            @page {
-              size: landscape;
-              margin: 15mm 12mm;
-            }
-            body {
-              font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-              background-color: #ffffff;
-              color: #0f172a;
-              padding: 24px;
-              -webkit-print-color-adjust: exact !important;
-              print-color-adjust: exact !important;
-            }
-            table {
-              width: 100%;
-              border-collapse: collapse;
-              font-size: 11px;
-            }
-            th, td {
-              border: 1px solid #cbd5e1;
-              padding: 8px 6px;
-            }
-            .no-print {
-              display: none !important;
-            }
-          </style>
-        </head>
-        <body>
-          <div style="border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end;">
-            <div>
-              <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: #4f46e5;">Corporate Digital Innovation (CDI)</span>
-              <h1 style="font-size: 20px; font-weight: 900; margin: 2px 0 0 0; color: #0f172a;">${title}</h1>
-              <p style="font-size: 11px; color: #64748b; margin: 2px 0 0 0;">Unit: ${currentUnit} • Calendar Year: ${selectedYear} • Generated on: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
-            </div>
-            <div style="text-align: right;">
-              <span style="background-color: #e0e7ff; color: #3730a3; padding: 4px 10px; border-radius: 9999px; font-size: 10px; font-weight: 800; text-transform: uppercase;">Executive Presentation Report</span>
-            </div>
-          </div>
-          <div style="margin-top: 12px;">
-            ${contentHtml}
-          </div>
-          <script>
-            window.onload = function() {
-              setTimeout(function() {
-                window.print();
-                window.close();
-              }, 400);
-            };
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
   };
 
   // Top Performing Highlights
@@ -1282,12 +1348,18 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                 </span>
                 <button
                   type="button"
+                  data-pdf-ignore="true"
+                  disabled={exportingPdfId === 'table-pillars'}
                   onClick={() => handlePrintSection('table-pillars', `Content Pillars by Month (${selectedYear})`)}
-                  className="btn btn-xs bg-white hover:bg-slate-100 text-slate-700 font-extrabold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1 transition-all h-8 px-2.5"
-                  title="Export this table as PDF"
+                  className="btn btn-xs bg-white hover:bg-slate-100 text-slate-700 font-extrabold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1 transition-all h-8 px-2.5 disabled:opacity-60"
+                  title="Download this table directly as PDF"
                 >
-                  <Printer className="w-3 h-3 text-slate-500" />
-                  <span>Export PDF</span>
+                  {exportingPdfId === 'table-pillars' ? (
+                    <span className="loading loading-spinner loading-xs text-indigo-600" />
+                  ) : (
+                    <Download className="w-3 h-3 text-slate-500" />
+                  )}
+                  <span>{exportingPdfId === 'table-pillars' ? 'Exporting...' : 'Export PDF'}</span>
                 </button>
               </div>
             </div>
@@ -1367,12 +1439,18 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                 </span>
                 <button
                   type="button"
+                  data-pdf-ignore="true"
+                  disabled={exportingPdfId === 'table-platforms'}
                   onClick={() => handlePrintSection('table-platforms', `Publishing Platforms by Month (${selectedYear})`)}
-                  className="btn btn-xs bg-white hover:bg-slate-100 text-slate-700 font-extrabold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1 transition-all h-8 px-2.5"
-                  title="Export this table as PDF"
+                  className="btn btn-xs bg-white hover:bg-slate-100 text-slate-700 font-extrabold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1 transition-all h-8 px-2.5 disabled:opacity-60"
+                  title="Download this table directly as PDF"
                 >
-                  <Printer className="w-3 h-3 text-slate-500" />
-                  <span>Export PDF</span>
+                  {exportingPdfId === 'table-platforms' ? (
+                    <span className="loading loading-spinner loading-xs text-indigo-600" />
+                  ) : (
+                    <Download className="w-3 h-3 text-slate-500" />
+                  )}
+                  <span>{exportingPdfId === 'table-platforms' ? 'Exporting...' : 'Export PDF'}</span>
                 </button>
               </div>
             </div>
@@ -1450,7 +1528,7 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div data-pdf-ignore="true" className="flex flex-wrap items-center gap-2">
                 {/* Switcher: Clustered vs Stacked */}
                 <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1 border border-slate-200/60">
                   <button
@@ -1482,12 +1560,18 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                 {/* Export PDF Button */}
                 <button
                   type="button"
+                  data-pdf-ignore="true"
+                  disabled={exportingPdfId === 'chart-pillars'}
                   onClick={() => handlePrintSection('chart-pillars', `Pillars by Month Chart (${selectedYear})`)}
-                  className="btn btn-sm bg-white hover:bg-slate-50 text-slate-700 font-extrabold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-all"
-                  title="Export this chart as PDF"
+                  className="btn btn-sm bg-white hover:bg-slate-50 text-slate-700 font-extrabold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-all disabled:opacity-60"
+                  title="Download this chart directly as PDF"
                 >
-                  <Printer className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Export PDF</span>
+                  {exportingPdfId === 'chart-pillars' ? (
+                    <span className="loading loading-spinner loading-xs text-indigo-600" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5 text-slate-500" />
+                  )}
+                  <span>{exportingPdfId === 'chart-pillars' ? 'Exporting...' : 'Export PDF'}</span>
                 </button>
               </div>
             </div>
