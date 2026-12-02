@@ -850,8 +850,9 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
             };
           }
 
+          const isStaffDone = Boolean(isDone || s.is_done);
           staffMap[sId].totalAssigned += 1;
-          if (isDone) staffMap[sId].completed += 1;
+          if (isStaffDone) staffMap[sId].completed += 1;
           else staffMap[sId].inProgress += 1;
 
           staffMap[sId].monthlyCounts[mIdx] += 1;
@@ -869,7 +870,7 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
             staffMap[sId].servicesCount[resolvedCat] = (staffMap[sId].servicesCount[resolvedCat] || 0) + 1;
           }
 
-          staffMap[sId].jobsList.push(job);
+          staffMap[sId].jobsList.push({ ...job, _staff_is_done: isStaffDone });
         });
       }
     });
@@ -2204,15 +2205,16 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                             monthScoped = monthScoped.filter((j: any) => getJobDate(j).getMonth() === activeMonthIdx);
                           }
 
+                          const isJobDoneForStaff = (j: any) => Boolean(j._staff_is_done || j.status === 'completed' || j.is_done);
                           const totalInScope = monthScoped.length;
-                          const inProgressInScope = monthScoped.filter((j: any) => j.status !== 'completed' && !j.is_done).length;
-                          const completedInScope = monthScoped.filter((j: any) => j.status === 'completed' || j.is_done).length;
+                          const inProgressInScope = monthScoped.filter((j: any) => !isJobDoneForStaff(j)).length;
+                          const completedInScope = monthScoped.filter((j: any) => isJobDoneForStaff(j)).length;
 
                           let filtered = monthScoped;
                           if (activeStatus === 'in_progress') {
-                            filtered = filtered.filter((j: any) => j.status !== 'completed' && !j.is_done);
+                            filtered = filtered.filter((j: any) => !isJobDoneForStaff(j));
                           } else if (activeStatus === 'completed') {
-                            filtered = filtered.filter((j: any) => j.status === 'completed' || j.is_done);
+                            filtered = filtered.filter((j: any) => isJobDoneForStaff(j));
                           }
 
                           return (
@@ -2331,11 +2333,11 @@ export const SocialMediaReports: React.FC<SocialMediaReportsProps> = ({
                                       </div>
                                       <div className="flex items-center gap-2 shrink-0">
                                         <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
-                                          job.status === 'completed' || job.is_done
+                                          isJobDoneForStaff(job)
                                             ? 'bg-emerald-100 text-emerald-800'
                                             : 'bg-amber-100 text-amber-800'
                                         }`}>
-                                          {job.status === 'completed' || job.is_done ? 'Done' : 'Processing'}
+                                          {isJobDoneForStaff(job) ? 'Done' : 'Processing'}
                                         </span>
                                         <Link
                                           to={`/portal/job-requests/${job.id}`}

@@ -895,8 +895,9 @@ export const UnitWorkspacePage: React.FC<{ defaultTab?: string }> = ({ defaultTa
           if (!staffWorkloadMap[name]) {
             staffWorkloadMap[name] = { total: 0, completed: 0, pending: 0 };
           }
+          const isStaffDone = isComp || Boolean(s.is_done);
           staffWorkloadMap[name].total += 1;
-          if (isComp) staffWorkloadMap[name].completed += 1;
+          if (isStaffDone) staffWorkloadMap[name].completed += 1;
           else staffWorkloadMap[name].pending += 1;
         });
       }
