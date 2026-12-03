@@ -684,8 +684,53 @@ export const JobRequestsList: React.FC = () => {
 
   const urlStatus = searchParams.get('status');
   if (urlStatus && urlStatus !== 'all') {
-    if (urlStatus === 'pending' || urlStatus === 'manager_approval') {
-      displayedRequests = displayedRequests.filter((r) => r.status === 'manager_approval' || r.status === 'pending');
+    if (urlStatus === 'unit_head_review') {
+      const myUnitNamesLower = new Set<string>(
+        [user?.unit, ...managedUnits].filter(Boolean).map((u) => String(u).toLowerCase().trim())
+      );
+      const myUnitIdsSet = new Set<number>(
+        [user?.unit_id, ...managedUnitIds].filter(Boolean).map((id) => Number(id))
+      );
+      displayedRequests = displayedRequests.filter((r) => {
+        if (['completed', 'cancelled', 'rejected'].includes(r.status)) return false;
+        const ad = r.additional_data || {};
+        const isInter = Boolean(r.ticket_no?.startsWith('IU') || ad.is_inter_unit);
+        if (Array.isArray(ad.assistance_requests) && ad.assistance_requests.some((ar: any) => ar?.status === 'pending' && myUnitNamesLower.has(String(ar?.target_unit || '').toLowerCase().trim()))) {
+          return true;
+        }
+        if (ad.unit_assignments && typeof ad.unit_assignments === 'object' && Object.keys(ad.unit_assignments).length > 0) {
+          for (const [uName, uMetaRaw] of Object.entries(ad.unit_assignments)) {
+            const uMeta: any = uMetaRaw || {};
+            const matches = myUnitNamesLower.has(uName.toLowerCase().trim()) || (uMeta.unit_id && myUnitIdsSet.has(Number(uMeta.unit_id)));
+            if (!matches) continue;
+            const staffArr = Array.isArray(uMeta.assigned_staff_ids) ? uMeta.assigned_staff_ids.filter(Boolean) : [];
+            const alreadyAssigned = uMeta.status === 'accepted' || staffArr.length > 0;
+            const readyForHU = isInter || uMeta.manager_approved === true || uMeta.routing_target === 'head_unit';
+            if (!alreadyAssigned && readyForHU) return true;
+          }
+          return false;
+        }
+        if (r.status === 'manager_approval') {
+          const stepL = String(r.current_step_name || '').toLowerCase();
+          const isDirectHU = ad.routing_target === 'head_unit' || stepL.includes('unit head') || stepL.includes('head unit');
+          const hasStaff = Boolean(r.assigned_staff_ids && String(r.assigned_staff_ids).trim().length > 0);
+          return (isDirectHU || isInter) && !hasStaff;
+        }
+        return false;
+      });
+    } else if (urlStatus === 'pending' || urlStatus === 'manager_approval') {
+      displayedRequests = displayedRequests.filter((r) => {
+        if (r.status !== 'manager_approval' && r.status !== 'pending') return false;
+        const ad = r.additional_data || {};
+        const isInter = Boolean(r.ticket_no?.startsWith('IU') || ad.is_inter_unit);
+        if (isInter) return false;
+        if (ad.unit_assignments && typeof ad.unit_assignments === 'object' && Object.keys(ad.unit_assignments).length > 0) {
+          return Object.values(ad.unit_assignments).some((uMeta: any) => (uMeta?.routing_target || 'manager') === 'manager' && !uMeta?.manager_approved && uMeta?.status !== 'accepted');
+        }
+        const stepL = String(r.current_step_name || '').toLowerCase();
+        const isDirectHU = ad.routing_target === 'head_unit' || stepL.includes('unit head') || stepL.includes('head unit');
+        return !isDirectHU;
+      });
     } else if (urlStatus === 'processing' || urlStatus === 'staff_processing') {
       displayedRequests = displayedRequests.filter((r) => r.status === 'staff_processing');
     } else if (urlStatus === 'completed') {
@@ -1038,6 +1083,8 @@ export const JobRequestsList: React.FC = () => {
         <div className={`rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs font-bold border ${
           urlStatus === 'manager_approval' || urlStatus === 'pending'
             ? 'bg-amber-50 border-amber-300 text-amber-950'
+            : urlStatus === 'unit_head_review'
+            ? 'bg-teal-50 border-teal-300 text-teal-950'
             : urlStatus === 'staff_processing'
             ? 'bg-purple-50 border-purple-200 text-purple-900'
             : urlStatus === 'completed'
@@ -1051,6 +1098,8 @@ export const JobRequestsList: React.FC = () => {
             <span className={`font-black px-2.5 py-0.5 rounded-lg uppercase tracking-wider text-[10px] ${
               urlStatus === 'manager_approval' || urlStatus === 'pending'
                 ? 'bg-amber-400 text-amber-950 border border-amber-500/50'
+                : urlStatus === 'unit_head_review'
+                ? 'bg-teal-600 text-white'
                 : urlStatus === 'staff_processing'
                 ? 'bg-purple-600 text-white'
                 : urlStatus === 'completed'
@@ -1059,7 +1108,7 @@ export const JobRequestsList: React.FC = () => {
                 ? 'bg-orange-500 text-white'
                 : 'bg-indigo-600 text-white'
             }`}>
-              {urlStatus === 'pending' ? 'MANAGER APPROVAL' : urlStatus.replace('_', ' ')}
+              {urlStatus === 'pending' ? 'MANAGER APPROVAL' : urlStatus.replace(/_/g, ' ')}
             </span>
           </span>
           <Link
@@ -1067,6 +1116,8 @@ export const JobRequestsList: React.FC = () => {
             className={`font-extrabold flex items-center gap-1 hover:underline ${
               urlStatus === 'manager_approval' || urlStatus === 'pending'
                 ? 'text-amber-900 hover:text-amber-950'
+                : urlStatus === 'unit_head_review'
+                ? 'text-teal-800 hover:text-teal-950'
                 : urlStatus === 'staff_processing'
                 ? 'text-purple-700 hover:text-purple-900'
                 : urlStatus === 'completed'

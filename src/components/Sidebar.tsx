@@ -1,11 +1,38 @@
-import React from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LayoutDashboard, FileText, Calendar, Users, FolderGit2, Settings, HardDrive, Shield, Globe, GitBranch, FolderKanban } from 'lucide-react';
+import { LayoutDashboard, FileText, Users, FolderGit2, Settings, HardDrive, Shield, Globe, GitBranch, FolderKanban } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const location = useLocation();
   const isHeadUnit = Boolean(user?.is_unit_head);
+  const isReviewerRole = Boolean(
+    user &&
+      (isHeadUnit || user.role === 'manager' || (user as any)?.is_acting_manager || user.role === 'admin')
+  );
+  const [actionBadgeCount, setActionBadgeCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (!token || !isReviewerRole) {
+      setActionBadgeCount(0);
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/admin/dashboard-stats', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data?.stats) {
+          setActionBadgeCount(Number(data.stats.actionRequiredCount || 0));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [token, isReviewerRole, location.pathname]);
 
   const getWorkspaceLabel = () => {
     if (['admin', 'director', 'manager'].includes(user?.role) || (user as any)?.is_acting_manager) {
@@ -52,8 +79,30 @@ export const Sidebar: React.FC = () => {
                 }`
               }
             >
-              {link.icon}
-              <span>{link.label}</span>
+              {({ isActive }) => (
+                <>
+                  {link.icon}
+                  <span className="truncate">{link.label}</span>
+                  {link.to === '/portal/job-requests' && actionBadgeCount > 0 && (
+                    <span
+                      className={`ml-auto min-w-[22px] h-5 px-1.5 rounded-full text-[10px] font-black inline-flex items-center justify-center shadow-xs ${
+                        isHeadUnit && user?.role === 'staff'
+                          ? isActive
+                            ? 'bg-white text-teal-700'
+                            : 'bg-teal-600 text-white'
+                          : 'bg-amber-400 text-amber-950 border border-amber-500/50'
+                      }`}
+                      title={
+                        isHeadUnit && user?.role === 'staff'
+                          ? `${actionBadgeCount} awaiting Unit Head Review`
+                          : `${actionBadgeCount} awaiting Manager Approval`
+                      }
+                    >
+                      {actionBadgeCount}
+                    </span>
+                  )}
+                </>
+              )}
             </NavLink>
           </li>
         ))}

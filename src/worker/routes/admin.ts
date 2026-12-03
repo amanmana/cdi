@@ -103,7 +103,18 @@ admin.get('/dashboard-stats', async (c) => {
             WHERE INSTR(',' || j.assigned_staff_ids || ',', ',' || u_sub.id || ',') > 0 
               AND (u_sub.unit_id IN (SELECT id FROM units WHERE head_id = ?) OR u_sub.unit = ? OR u_sub.unit IN (SELECT name FROM units WHERE head_id = ?))
           )
-        ) AND j.status != 'manager_approval'`;
+        ) AND (
+          j.status != 'manager_approval'
+          OR j.ticket_no LIKE 'IU%'
+          OR j.ticket_no LIKE 'MU%'
+          OR j.current_step_name LIKE '%Unit Head%'
+          OR j.current_step_name LIKE '%Head Unit%'
+          OR JSON_EXTRACT(j.additional_data, '$.routing_target') = 'head_unit'
+          OR JSON_EXTRACT(j.additional_data, '$.is_inter_unit') = 1
+          OR JSON_EXTRACT(j.additional_data, '$.is_inter_unit') = true
+          OR JSON_EXTRACT(j.additional_data, '$.is_multi_unit') = 1
+          OR JSON_EXTRACT(j.additional_data, '$.is_multi_unit') = true
+        )`;
         params.push(
           String(user.id),
           user.unit_id || 0,
@@ -205,6 +216,206 @@ admin.get('/dashboard-stats', async (c) => {
     const cancelClause = whereClause ? `${whereClause} AND j.status = 'cancelled'` : " WHERE j.status = 'cancelled'";
     const cancelled = await db.prepare(`SELECT COUNT(*) as count FROM job_requests j ${cancelClause}`).bind(...cancelParams).first<{ count: number }>();
 
+    // Compute role-specific Action Required queue (Pending Unit Head Review OR Pending Manager Approval)
+    let actionRequiredJobs: any[] = [];
+    let pendingUnitHeadReviewCount = 0;
+    let effectivePendingApprovalsCount = pendingApprovals?.count || 0;
+
+    const parseAddData = (raw: any) => {
+      if (!raw) return {};
+      if (typeof raw === 'object') return raw;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return {};
+      }
+    };
+
+    if (user.role === 'staff' && user.is_unit_head) {
+      const { results: huUnits } = await db
+        .prepare('SELECT id, name FROM units WHERE head_id = ?')
+        .bind(user.id)
+        .all<{ id: number; name: string }>();
+
+      const myUnitIds = new Set<number>();
+      const myUnitNamesLower = new Set<string>();
+      if (user.unit_id) myUnitIds.add(Number(user.unit_id));
+      if (user.unit) myUnitNamesLower.add(String(user.unit).toLowerCase().trim());
+      ((user as any).managed_unit_ids || []).forEach((id: any) => { if (id) myUnitIds.add(Number(id)); });
+      ((user as any).managed_units || []).forEach((n: any) => { if (n) myUnitNamesLower.add(String(n).toLowerCase().trim()); });
+      (huUnits || []).forEach((u) => {
+        myUnitIds.add(Number(u.id));
+        if (u.name) myUnitNamesLower.add(u.name.toLowerCase().trim());
+      });
+
+      const { results: candidateRows } = await db
+        .prepare(`
+          SELECT j.id, j.ticket_no, j.title, j.client_name, j.client_email, j.status, j.current_step_name,
+                 COALESCE(un.name, j.unit) as unit, j.unit_id, j.assigned_staff_ids, j.deadline, j.created_at, j.additional_data
+          FROM job_requests j
+          LEFT JOIN units un ON (j.unit_id = un.id OR j.unit = un.name)
+          ${whereClause}
+          ORDER BY j.created_at DESC
+        `)
+        .bind(...params)
+        .all<any>();
+
+      for (const job of candidateRows || []) {
+        if (['completed', 'cancelled', 'rejected'].includes(job.status)) continue;
+        const addData = parseAddData(job.additional_data);
+        const isInterUnit = Boolean(job.ticket_no?.startsWith('IU') || addData?.is_inter_unit);
+        const isMultiUnit = Boolean(job.ticket_no?.startsWith('MU') || addData?.is_multi_unit || (Array.isArray(addData?.target_units) && addData.target_units.length > 1));
+
+        let needsReview = false;
+        let reviewType = 'direct_head_unit';
+
+        // 1. Pending Unit Assistance request targeted at my unit
+        if (Array.isArray(addData?.assistance_requests)) {
+          const pendingAssist = addData.assistance_requests.find((ar: any) => {
+            const tUnit = String(ar?.target_unit || '').toLowerCase().trim();
+            return ar?.status === 'pending' && tUnit && myUnitNamesLower.has(tUnit);
+          });
+          if (pendingAssist) {
+            needsReview = true;
+            reviewType = 'assistance';
+          }
+        }
+
+        // 2. Multi-Unit or Inter-Unit unit_assignments check (Rule 3: disappears once staff assigned)
+        if (!needsReview && addData?.unit_assignments && typeof addData.unit_assignments === 'object' && Object.keys(addData.unit_assignments).length > 0) {
+          for (const [uName, uMetaRaw] of Object.entries(addData.unit_assignments)) {
+            const uMeta: any = uMetaRaw || {};
+            const matchesMyUnit =
+              myUnitNamesLower.has(uName.toLowerCase().trim()) ||
+              (uMeta.unit_id && myUnitIds.has(Number(uMeta.unit_id)));
+            if (!matchesMyUnit) continue;
+
+            const assignedList = Array.isArray(uMeta.assigned_staff_ids)
+              ? uMeta.assigned_staff_ids.filter(Boolean)
+              : (typeof uMeta.assigned_staff_ids === 'string'
+                  ? uMeta.assigned_staff_ids.split(',').map((s: string) => s.trim()).filter(Boolean)
+                  : []);
+            const alreadyAssigned = uMeta.status === 'accepted' || assignedList.length > 0;
+            const readyForHeadUnit = isInterUnit || uMeta.manager_approved === true || uMeta.routing_target === 'head_unit';
+
+            if (!alreadyAssigned && readyForHeadUnit) {
+              needsReview = true;
+              reviewType = isInterUnit ? 'inter_unit' : 'multi_unit';
+              break;
+            }
+          }
+        }
+
+        // 3. Single-Unit Direct-to-Head-Unit or Inter-Unit in manager_approval with no staff assigned yet
+        if (!needsReview && job.status === 'manager_approval') {
+          const matchesMyUnit =
+            (job.unit_id && myUnitIds.has(Number(job.unit_id))) ||
+            (job.unit && myUnitNamesLower.has(String(job.unit).toLowerCase().trim()));
+          const stepLower = String(job.current_step_name || '').toLowerCase();
+          const isDirectHU = addData?.routing_target === 'head_unit' || stepLower.includes('unit head') || stepLower.includes('head unit');
+          const hasStaff = Boolean(job.assigned_staff_ids && String(job.assigned_staff_ids).trim().length > 0);
+
+          if (matchesMyUnit && (isDirectHU || isInterUnit) && !hasStaff) {
+            needsReview = true;
+            reviewType = isInterUnit ? 'inter_unit' : 'direct_head_unit';
+          }
+        }
+
+        if (needsReview) {
+          actionRequiredJobs.push({
+            id: job.id,
+            ticket_no: job.ticket_no,
+            title: job.title,
+            client_name: job.client_name,
+            unit: job.unit,
+            status: job.status,
+            current_step_name: job.current_step_name,
+            deadline: job.deadline,
+            created_at: job.created_at,
+            review_type: reviewType,
+          });
+        }
+      }
+      pendingUnitHeadReviewCount = actionRequiredJobs.length;
+    } else if (user.role === 'manager' || (user as any).is_acting_manager || user.role === 'admin') {
+      // Load department unit names for Manager scoping
+      const deptUnitNamesLower = new Set<string>();
+      const deptUnitIds = new Set<number>();
+      if (managerDeptId && user.role !== 'admin') {
+        const { results: deptUnits } = await db
+          .prepare('SELECT id, name FROM units WHERE department_id = ?')
+          .bind(managerDeptId)
+          .all<{ id: number; name: string }>();
+        (deptUnits || []).forEach((u) => {
+          deptUnitIds.add(Number(u.id));
+          if (u.name) deptUnitNamesLower.add(u.name.toLowerCase().trim());
+        });
+      }
+
+      const { results: pendingRows } = await db
+        .prepare(`
+          SELECT j.id, j.ticket_no, j.title, j.client_name, j.client_email, j.status, j.current_step_name,
+                 COALESCE(un.name, j.unit) as unit, j.unit_id, j.department_id, j.deadline, j.created_at, j.additional_data
+          FROM job_requests j
+          LEFT JOIN units un ON (j.unit_id = un.id OR j.unit = un.name)
+          ${pendingClause}
+          ORDER BY j.created_at DESC
+        `)
+        .bind(...pendingParams)
+        .all<any>();
+
+      for (const job of pendingRows || []) {
+        const addData = parseAddData(job.additional_data);
+        const isInterUnit = Boolean(job.ticket_no?.startsWith('IU') || addData?.is_inter_unit);
+        if (isInterUnit) continue; // Inter-Unit goes directly to Target Head Unit
+
+        const stepLower = String(job.current_step_name || '').toLowerCase();
+        let needsManagerApproval = false;
+        let reviewType = 'manager_approval';
+
+        if (addData?.unit_assignments && typeof addData.unit_assignments === 'object' && Object.keys(addData.unit_assignments).length > 0) {
+          for (const [uName, uMetaRaw] of Object.entries(addData.unit_assignments)) {
+            const uMeta: any = uMetaRaw || {};
+            const belongsToScope =
+              user.role === 'admin' ||
+              (managerDeptId && uMeta.department_id && String(uMeta.department_id) === String(managerDeptId)) ||
+              deptUnitNamesLower.has(uName.toLowerCase().trim()) ||
+              (uMeta.unit_id && deptUnitIds.has(Number(uMeta.unit_id)));
+            if (!belongsToScope) continue;
+
+            const routedToManager = (uMeta.routing_target || 'manager') === 'manager';
+            if (routedToManager && !uMeta.manager_approved && uMeta.status !== 'accepted') {
+              needsManagerApproval = true;
+              reviewType = 'multi_unit_manager';
+              break;
+            }
+          }
+        } else {
+          const isDirectHU = addData?.routing_target === 'head_unit' || stepLower.includes('unit head') || stepLower.includes('head unit');
+          if (!isDirectHU) {
+            needsManagerApproval = true;
+            reviewType = 'manager_approval';
+          }
+        }
+
+        if (needsManagerApproval) {
+          actionRequiredJobs.push({
+            id: job.id,
+            ticket_no: job.ticket_no,
+            title: job.title,
+            client_name: job.client_name,
+            unit: job.unit,
+            status: job.status,
+            current_step_name: job.current_step_name,
+            deadline: job.deadline,
+            created_at: job.created_at,
+            review_type: reviewType,
+          });
+        }
+      }
+      effectivePendingApprovalsCount = actionRequiredJobs.length;
+    }
+
     const totalStaff = await db.prepare('SELECT COUNT(*) as count FROM users WHERE role = "staff"').first<{ count: number }>();
     const totalUsers = await db.prepare('SELECT COUNT(*) as count FROM users').first<{ count: number }>();
 
@@ -219,7 +430,9 @@ admin.get('/dashboard-stats', async (c) => {
     return c.json({
       stats: {
         totalRequests: totalRequests?.count || 0,
-        pendingApprovals: pendingApprovals?.count || 0,
+        pendingApprovals: effectivePendingApprovalsCount,
+        pendingUnitHeadReview: pendingUnitHeadReviewCount,
+        actionRequiredCount: actionRequiredJobs.length,
         processing: processing?.count || 0,
         completed: completed?.count || 0,
         onHold: onHold?.count || 0,
@@ -227,6 +440,7 @@ admin.get('/dashboard-stats', async (c) => {
         totalStaff: totalStaff?.count || 0,
         totalUsers: totalUsers?.count || 0,
       },
+      actionRequiredJobs,
       recentRequests: recentRequests || [],
     });
   } catch (err: any) {

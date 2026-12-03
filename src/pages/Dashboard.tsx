@@ -7,6 +7,8 @@ import { FileText, Clock, CheckCircle2, ArrowUpRight, Wrench, ShieldAlert, ListT
 interface Stats {
   totalRequests: number;
   pendingApprovals: number;
+  pendingUnitHeadReview?: number;
+  actionRequiredCount?: number;
   processing: number;
   completed: number;
   onHold?: number;
@@ -49,6 +51,8 @@ export const Dashboard: React.FC = () => {
   const [stats, setStats] = useState<Stats>({
     totalRequests: 0,
     pendingApprovals: 0,
+    pendingUnitHeadReview: 0,
+    actionRequiredCount: 0,
     processing: 0,
     completed: 0,
     onHold: 0,
@@ -56,6 +60,7 @@ export const Dashboard: React.FC = () => {
     totalStaff: 0,
     totalUsers: 0,
   });
+  const [actionRequiredJobs, setActionRequiredJobs] = useState<any[]>([]);
   const [recentRequests, setRecentRequests] = useState<any[]>([]);
   const [myTasks, setMyTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,6 +103,7 @@ export const Dashboard: React.FC = () => {
       .then((res) => res.json())
       .then((data) => {
         if (data.stats) setStats(data.stats);
+        if (Array.isArray(data.actionRequiredJobs)) setActionRequiredJobs(data.actionRequiredJobs);
         if (data.recentRequests) setRecentRequests(data.recentRequests);
       })
       .catch((err) => console.error(err))
@@ -336,8 +342,50 @@ export const Dashboard: React.FC = () => {
               </div>
             </Link>
 
-            {/* 2. Pending Review (Managers) OR My Sub-Tasks (Staff) */}
-            {user?.role === 'staff' ? (
+            {/* 2. Unit Head Review (Head Unit) OR My Sub-Tasks (Regular Staff) OR Manager Approval (Managers/Admin) */}
+            {user?.role === 'staff' && user?.is_unit_head ? (
+              <>
+                <Link
+                  to="/portal/job-requests?status=unit_head_review"
+                  className="bg-gradient-to-br from-teal-50/95 via-emerald-50/90 to-white backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-teal-300/80 shadow-md shadow-teal-200/50 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between group cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-1 mb-3">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-teal-900 group-hover:text-teal-950 transition-colors">
+                      Unit Head Review
+                    </span>
+                    <div className="w-7 h-7 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-110 transition-transform">
+                      <Clock className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="text-2xl sm:text-3xl font-black text-teal-900 tracking-tight">
+                      {stats.pendingUnitHeadReview || 0}
+                    </div>
+                    <div className="text-[10px] font-extrabold text-teal-700/90">Action needed</div>
+                  </div>
+                </Link>
+
+                <a
+                  href="#my-subtasks"
+                  className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white/90 shadow-md shadow-blue-200/40 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between group cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-1 mb-3">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 group-hover:text-blue-800 transition-colors">
+                      My Sub-Tasks
+                    </span>
+                    <div className="w-7 h-7 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                      <ListTodo className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="text-2xl sm:text-3xl font-black text-blue-600 tracking-tight">
+                      {activeMyTasks.length}
+                    </div>
+                    <div className="text-[10px] font-bold text-blue-500/80">Active sub-tasks</div>
+                  </div>
+                </a>
+              </>
+            ) : user?.role === 'staff' ? (
               <a
                 href="#my-subtasks"
                 className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white/90 shadow-md shadow-blue-200/40 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between group cursor-pointer"
@@ -421,26 +469,28 @@ export const Dashboard: React.FC = () => {
               </div>
             </Link>
 
-            {/* 5. Cancelled */}
-            <Link
-              to="/portal/job-requests?tab=history&status=cancelled"
-              className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white/90 shadow-md shadow-rose-200/40 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between group cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-1 mb-3">
-                <span className="text-[10px] font-black uppercase tracking-wider text-rose-600 group-hover:text-rose-800 transition-colors">
-                  Cancelled
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                  <XCircle className="w-3.5 h-3.5" />
+            {/* 5. Cancelled (shown for non-Head-Unit roles to maintain clean 6-card layout) */}
+            {!(user?.role === 'staff' && user?.is_unit_head) && (
+              <Link
+                to="/portal/job-requests?tab=history&status=cancelled"
+                className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white/90 shadow-md shadow-rose-200/40 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between group cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-1 mb-3">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-rose-600 group-hover:text-rose-800 transition-colors">
+                    Cancelled
+                  </span>
+                  <div className="w-7 h-7 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                    <XCircle className="w-3.5 h-3.5" />
+                  </div>
                 </div>
-              </div>
-              <div className="space-y-0.5">
-                <div className="text-2xl sm:text-3xl font-black text-rose-600 tracking-tight">
-                  {stats.cancelled || 0}
+                <div className="space-y-0.5">
+                  <div className="text-2xl sm:text-3xl font-black text-rose-600 tracking-tight">
+                    {stats.cancelled || 0}
+                  </div>
+                  <div className="text-[10px] font-bold text-rose-500/80">Terminated</div>
                 </div>
-                <div className="text-[10px] font-bold text-rose-500/80">Terminated</div>
-              </div>
-            </Link>
+              </Link>
+            )}
 
             {/* 6. Completed Requests */}
             <Link
@@ -476,6 +526,132 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Unified Action Required Panel — Pending Unit Head Review (Teal) OR Pending Manager Approval (Golden Yellow) */}
+      {actionRequiredJobs.length > 0 && (() => {
+        const isHeadUnitMode = user?.role === 'staff' && Boolean(user?.is_unit_head);
+        const reviewTypeLabel = (rt?: string) => {
+          if (rt === 'inter_unit') return 'Inter-Unit Request';
+          if (rt === 'multi_unit') return 'Multi-Unit Assignment';
+          if (rt === 'assistance') return 'Unit Assistance';
+          if (rt === 'multi_unit_manager') return 'Multi-Unit Approval';
+          if (rt === 'direct_head_unit') return 'Direct to Head Unit';
+          return 'Manager Approval';
+        };
+
+        return (
+          <div
+            className={`rounded-3xl border-2 shadow-xl p-6 md:p-7 space-y-4 ${
+              isHeadUnitMode
+                ? 'bg-gradient-to-br from-teal-50/90 via-white to-emerald-50/40 border-teal-300 shadow-teal-200/40'
+                : 'bg-gradient-to-br from-amber-50/90 via-white to-yellow-50/40 border-amber-300 shadow-amber-200/40'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/70">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
+                    isHeadUnitMode
+                      ? 'bg-teal-600 text-white shadow-teal-600/25'
+                      : 'bg-amber-400 text-amber-950 shadow-amber-400/30'
+                  }`}
+                >
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-base md:text-lg font-black text-slate-900 tracking-tight">
+                      {isHeadUnitMode ? 'Action Required — Pending Unit Head Review' : 'Action Required — Pending Manager Approval'}
+                    </h2>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                        isHeadUnitMode
+                          ? 'bg-teal-600 text-white'
+                          : 'bg-amber-400 text-amber-950 border border-amber-500/50'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                          isHeadUnitMode ? 'bg-teal-200' : 'bg-amber-950'
+                        }`}
+                      />
+                      {actionRequiredJobs.length} Pending
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    {isHeadUnitMode
+                      ? 'Permintaan baharu untuk unit anda yang menunggu semakan dan lantikan staf pasukan.'
+                      : 'Permintaan baharu di bawah jabatan anda yang menunggu semakan dan kelulusan pengurus.'}
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                to={isHeadUnitMode ? '/portal/job-requests?status=unit_head_review' : '/portal/job-requests?status=manager_approval'}
+                className={`text-xs font-extrabold hover:underline shrink-0 ${
+                  isHeadUnitMode ? 'text-teal-700' : 'text-amber-900'
+                }`}
+              >
+                View All Pending →
+              </Link>
+            </div>
+
+            <div className="space-y-2.5">
+              {actionRequiredJobs.slice(0, 5).map((job: any) => (
+                <div
+                  key={job.id}
+                  className={`p-4 rounded-2xl bg-white border transition-all flex flex-col md:flex-row md:items-center justify-between gap-3.5 shadow-2xs hover:shadow-md ${
+                    isHeadUnitMode
+                      ? 'border-teal-200/80 hover:border-teal-400'
+                      : 'border-amber-200/90 hover:border-amber-400'
+                  }`}
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-[11px] font-black bg-slate-100 text-slate-800 px-2 py-0.5 rounded-md">
+                        #{job.ticket_no}
+                      </span>
+                      <span
+                        className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                          isHeadUnitMode
+                            ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                            : 'bg-amber-100 text-amber-950 border border-amber-300'
+                        }`}
+                      >
+                        {reviewTypeLabel(job.review_type)}
+                      </span>
+                      {job.unit && (
+                        <span className="text-[10px] font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md">
+                          {job.unit}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm font-black text-slate-900 truncate">{job.title}</div>
+                    <div className="text-[11px] text-slate-500 font-medium flex items-center gap-3 flex-wrap">
+                      <span>Client: <strong className="text-slate-700">{job.client_name}</strong></span>
+                      {job.deadline && (
+                        <span>Deadline: <strong className="text-rose-600">{job.deadline}</strong></span>
+                      )}
+                    </div>
+                  </div>
+
+                  <Link
+                    to={`/portal/job-requests/${job.id}`}
+                    className={`btn btn-sm rounded-xl font-extrabold text-xs px-4 h-10 border-none shadow-sm flex items-center gap-1.5 shrink-0 ${
+                      isHeadUnitMode
+                        ? 'bg-teal-600 hover:bg-teal-700 text-white shadow-teal-600/20'
+                        : 'bg-amber-400 hover:bg-amber-500 text-amber-950 shadow-amber-400/30'
+                    }`}
+                  >
+                    <span>{isHeadUnitMode ? 'Review & Assign Staff' : 'Review & Approve'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Designer / Staff Assigned Tasks Card */}
       {user?.role === 'staff' && (
