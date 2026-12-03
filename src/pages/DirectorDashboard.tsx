@@ -29,6 +29,8 @@ import {
   FolderKanban,
   Download,
   ChevronRight,
+  LayoutList,
+  Table2,
 } from 'lucide-react';
 
 interface ExecutiveKPIs {
@@ -181,6 +183,7 @@ export const DirectorDashboard: React.FC = () => {
     by_department: [],
   });
   const [orgViewLevel, setOrgViewLevel] = useState<'department' | 'division' | 'company'>('department');
+  const [orgDisplayMode, setOrgDisplayMode] = useState<'detailed' | 'table'>('detailed');
   const [orgCompanyFilter, setOrgCompanyFilter] = useState<string>('all');
   const [orgSearchQuery, setOrgSearchQuery] = useState<string>('');
   const [showAllOrgs, setShowAllOrgs] = useState<boolean>(false);
@@ -1288,6 +1291,36 @@ export const DirectorDashboard: React.FC = () => {
               </button>
             </div>
 
+            {/* Display Mode Switcher: Detailed vs Simple Table */}
+            <div className="bg-slate-100 p-1 rounded-2xl border border-slate-200/70 inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setOrgDisplayMode('detailed')}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+                  orgDisplayMode === 'detailed'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+                title="Detailed cards with status bar and CDI unit breakdown"
+              >
+                <LayoutList className="w-3.5 h-3.5" />
+                <span>Detailed</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrgDisplayMode('table')}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+                  orgDisplayMode === 'table'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+                title="Compact summary table with name and total count"
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>Simple Table</span>
+              </button>
+            </div>
+
             {/* Export CSV Button */}
             <button
               type="button"
@@ -1400,6 +1433,101 @@ export const DirectorDashboard: React.FC = () => {
 
         {/* Ranked Organization & Department Breakdown List */}
         {displayedOrgList.length > 0 ? (
+          orgDisplayMode === 'table' ? (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white">
+              <table className="table w-full">
+                <thead>
+                  <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-black uppercase tracking-wider text-slate-500">
+                    <th className="w-14 text-center py-3">#</th>
+                    <th className="py-3">
+                      {orgViewLevel === 'company'
+                        ? 'Organization / Company'
+                        : orgViewLevel === 'division'
+                        ? 'Division'
+                        : 'Department'}
+                    </th>
+                    <th className="w-36 text-right py-3">Total Requests</th>
+                    <th className="w-28 text-right py-3">Share</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredOrgList.map((item, idx) => {
+                    const primaryLabel =
+                      orgViewLevel === 'company'
+                        ? item.company
+                        : orgViewLevel === 'division'
+                        ? item.division || 'General Division'
+                        : item.department || 'General Department';
+
+                    const drillConfig: DrillOrgFilter =
+                      orgViewLevel === 'company'
+                        ? { company: item.company }
+                        : orgViewLevel === 'division'
+                        ? { company: item.company, sector: item.sector, division: item.division }
+                        : { company: item.company, sector: item.sector, division: item.division, department: item.department };
+
+                    const drillHeading =
+                      orgViewLevel === 'company'
+                        ? `Organization: ${item.company}`
+                        : orgViewLevel === 'division'
+                        ? `Division: ${item.division} (${item.company})`
+                        : `Department: ${item.department} (${item.company})`;
+
+                    return (
+                      <tr
+                        key={`tbl-${item.company}-${item.division || ''}-${item.department || ''}-${idx}`}
+                        onClick={() => openDrillModalOrg(drillHeading, drillConfig)}
+                        className="hover:bg-indigo-50/50 transition-colors cursor-pointer group"
+                        title={`Click to view projects requested by ${primaryLabel}`}
+                      >
+                        <td className="text-center text-xs font-extrabold text-slate-400 py-3">
+                          {idx + 1}
+                        </td>
+                        <td className="py-3">
+                          <div className="text-sm font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                            {primaryLabel}
+                          </div>
+                          {orgViewLevel !== 'company' && orgAnalytics.by_company.length > 1 && (
+                            <div className="text-[10px] font-semibold text-slate-400">{item.company}</div>
+                          )}
+                        </td>
+                        <td className="text-right py-3">
+                          <span className="text-sm font-black text-slate-900 tabular-nums">
+                            {item.total_projects}
+                          </span>
+                        </td>
+                        <td className="text-right py-3">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-extrabold text-xs tabular-nums">
+                            {item.percentage_share}%
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-50 border-t-2 border-slate-200 text-xs font-black text-slate-900">
+                    <td className="py-3"></td>
+                    <td className="py-3 uppercase tracking-wider text-[11px] text-slate-600">
+                      Total ({filteredOrgList.length}{' '}
+                      {orgViewLevel === 'company'
+                        ? filteredOrgList.length === 1 ? 'Organization' : 'Organizations'
+                        : orgViewLevel === 'division'
+                        ? filteredOrgList.length === 1 ? 'Division' : 'Divisions'
+                        : filteredOrgList.length === 1 ? 'Department' : 'Departments'}
+                      )
+                    </td>
+                    <td className="text-right py-3 text-sm font-black text-indigo-700 tabular-nums">
+                      {filteredOrgList.reduce((acc, item) => acc + item.total_projects, 0)}
+                    </td>
+                    <td className="text-right py-3 text-xs font-black text-slate-600 tabular-nums">
+                      {filteredOrgList.reduce((acc, item) => acc + item.percentage_share, 0)}%
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          ) : (
           <div className="space-y-3">
             {displayedOrgList.map((item, idx) => {
               const primaryLabel =
@@ -1559,6 +1687,7 @@ export const DirectorDashboard: React.FC = () => {
               </div>
             )}
           </div>
+          )
         ) : (
           <div className="p-8 text-center bg-slate-50/80 rounded-2xl border border-dashed border-slate-200 space-y-1.5">
             <Building2 className="w-8 h-8 text-slate-300 mx-auto" />

@@ -16,6 +16,8 @@ import {
   Sparkles,
   Globe,
   ClipboardList,
+  LayoutList,
+  Table2,
 } from 'lucide-react';
 
 interface UnitClientAnalyticsProps {
@@ -133,6 +135,7 @@ export const UnitClientAnalytics: React.FC<UnitClientAnalyticsProps> = ({ unitNa
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | 'portal' | 'direct'>('all');
   const [viewLevel, setViewLevel] = useState<'department' | 'division' | 'company'>('department');
+  const [displayMode, setDisplayMode] = useState<'detailed' | 'table'>('detailed');
   const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showAllRows, setShowAllRows] = useState<boolean>(false);
@@ -511,6 +514,31 @@ export const UnitClientAnalytics: React.FC<UnitClientAnalyticsProps> = ({ unitNa
               </button>
             </div>
 
+            <div className="bg-slate-100 p-1 rounded-2xl border border-slate-200/70 inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setDisplayMode('detailed')}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+                  displayMode === 'detailed' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+                title="Detailed cards with status bar and breakdown"
+              >
+                <LayoutList className="w-3.5 h-3.5" />
+                <span>Detailed</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDisplayMode('table')}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+                  displayMode === 'table' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+                title="Compact summary table with name and total count"
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>Simple Table</span>
+              </button>
+            </div>
+
             <button
               type="button"
               disabled={filteredList.length === 0}
@@ -717,6 +745,106 @@ export const UnitClientAnalytics: React.FC<UnitClientAnalyticsProps> = ({ unitNa
 
         {/* Ranked Organization & Department Breakdown List */}
         {displayedList.length > 0 ? (
+          displayMode === 'table' ? (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white">
+              <table className="table w-full">
+                <thead>
+                  <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-black uppercase tracking-wider text-slate-500">
+                    <th className="w-14 text-center py-3">#</th>
+                    <th className="py-3">
+                      {viewLevel === 'company'
+                        ? 'Organization / Company'
+                        : viewLevel === 'division'
+                        ? 'Division'
+                        : 'Department'}
+                    </th>
+                    <th className="w-36 text-right py-3">Total Requests</th>
+                    <th className="w-28 text-right py-3">Share</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredList.map((item, idx) => {
+                    const primaryLabel =
+                      viewLevel === 'company'
+                        ? item.company
+                        : viewLevel === 'division'
+                        ? item.division || 'General Division'
+                        : item.department || 'General Department';
+
+                    const modalTitle =
+                      viewLevel === 'company'
+                        ? `Organization: ${item.company}`
+                        : viewLevel === 'division'
+                        ? `Division: ${item.division}`
+                        : `Department: ${item.department}`;
+
+                    const modalSubtitle = [item.company, item.sector, viewLevel === 'department' ? item.division : null]
+                      .filter(Boolean)
+                      .join(' › ');
+
+                    return (
+                      <tr
+                        key={`utbl-${item.company}-${item.division || ''}-${item.department || ''}-${idx}`}
+                        onClick={() => {
+                          setDrillSearch('');
+                          setDrillStatus('all');
+                          setDrillModal({
+                            title: modalTitle,
+                            subtitle: `${modalSubtitle || item.company} • ${unitName} Unit`,
+                            jobs: item.jobs,
+                          });
+                        }}
+                        className="hover:bg-indigo-50/50 transition-colors cursor-pointer group"
+                        title={`Click to view all ${unitName} jobs requested by ${primaryLabel}`}
+                      >
+                        <td className="text-center text-xs font-extrabold text-slate-400 py-3">
+                          {idx + 1}
+                        </td>
+                        <td className="py-3">
+                          <div className="text-sm font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                            {primaryLabel}
+                          </div>
+                          {viewLevel !== 'company' && analytics.by_company.length > 1 && (
+                            <div className="text-[10px] font-semibold text-slate-400">{item.company}</div>
+                          )}
+                        </td>
+                        <td className="text-right py-3">
+                          <span className="text-sm font-black text-slate-900 tabular-nums">
+                            {item.total_projects}
+                          </span>
+                        </td>
+                        <td className="text-right py-3">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-extrabold text-xs tabular-nums">
+                            {item.percentage_share}%
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-50 border-t-2 border-slate-200 text-xs font-black text-slate-900">
+                    <td className="py-3"></td>
+                    <td className="py-3 uppercase tracking-wider text-[11px] text-slate-600">
+                      Total ({filteredList.length}{' '}
+                      {viewLevel === 'company'
+                        ? filteredList.length === 1 ? 'Organization' : 'Organizations'
+                        : viewLevel === 'division'
+                        ? filteredList.length === 1 ? 'Division' : 'Divisions'
+                        : filteredList.length === 1 ? 'Department' : 'Departments'}
+                      )
+                    </td>
+                    <td className="text-right py-3 text-sm font-black text-indigo-700 tabular-nums">
+                      {filteredList.reduce((acc, item) => acc + item.total_projects, 0)}
+                    </td>
+                    <td className="text-right py-3 text-xs font-black text-slate-600 tabular-nums">
+                      {filteredList.reduce((acc, item) => acc + item.percentage_share, 0)}%
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          ) : (
           <div className="space-y-3">
             {displayedList.map((item, idx) => {
               const primaryLabel =
@@ -883,6 +1011,7 @@ export const UnitClientAnalytics: React.FC<UnitClientAnalyticsProps> = ({ unitNa
               </div>
             )}
           </div>
+          )
         ) : (
           <div className="p-10 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-2">
             <Building2 className="w-8 h-8 text-slate-300 mx-auto" />
