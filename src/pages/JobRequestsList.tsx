@@ -89,6 +89,13 @@ export const JobRequestsList: React.FC = () => {
   // Inter-Unit Request State (for Unit Heads)
   const [showInterUnitModal, setShowInterUnitModal] = useState(false);
   const [interUnitTitle, setInterUnitTitle] = useState('');
+  const [interUnitClientName, setInterUnitClientName] = useState('');
+  const [interUnitOrgSelection, setInterUnitOrgSelection] = useState<OrgSelection>({
+    company: '',
+    sector: '',
+    division: '',
+    department: '',
+  });
   const [interUnitDescription, setInterUnitDescription] = useState('');
   const [interUnitTargetUnit, setInterUnitTargetUnit] = useState('');
   const [interUnitTargetUnits, setInterUnitTargetUnits] = useState<string[]>([]);
@@ -119,6 +126,8 @@ export const JobRequestsList: React.FC = () => {
 
   const handleOpenInterUnitModal = () => {
     setInterUnitTitle('');
+    setInterUnitClientName('');
+    setInterUnitOrgSelection({ company: '', sector: '', division: '', department: '' });
     setInterUnitDescription('');
     setInterUnitTargetUnit('');
     setInterUnitTargetUnits([]);
@@ -456,6 +465,12 @@ export const JobRequestsList: React.FC = () => {
         body: JSON.stringify({
           title: interUnitTitle.trim(),
           description: interUnitDescription.trim(),
+          client_name: interUnitClientName.trim() || null,
+          client_company: interUnitOrgSelection.company || null,
+          client_sector: interUnitOrgSelection.sector || null,
+          client_division: interUnitOrgSelection.division || null,
+          client_department: interUnitOrgSelection.department || null,
+          applicant_organization: interUnitOrgSelection.company ? interUnitOrgSelection : null,
           target_unit: finalTargetUnits[0],
           target_units: finalTargetUnits,
           priority: interUnitPriority,
@@ -477,6 +492,8 @@ export const JobRequestsList: React.FC = () => {
       if (res.ok && data.success) {
         setShowInterUnitModal(false);
         setInterUnitTitle('');
+        setInterUnitClientName('');
+        setInterUnitOrgSelection({ company: '', sector: '', division: '', department: '' });
         setInterUnitDescription('');
         setInterUnitTargetUnit('');
         setInterUnitTargetUnits([]);
@@ -486,6 +503,7 @@ export const JobRequestsList: React.FC = () => {
         setInterUnitProjectId('');
         setInterUnitDeadline('');
         fetchRequests();
+        fetchPresets();
       } else {
         setInterUnitError(data.error || `Error ${res.status}: Failed to submit request.`);
       }
@@ -2456,8 +2474,9 @@ export const JobRequestsList: React.FC = () => {
               </button>
             </div>
 
-            {/* Form */}
-            <form onSubmit={handleCreateInterUnitRequest} className="p-6 md:p-8 space-y-4 overflow-y-auto">
+            {/* Form Body + Pinned Footer */}
+            <form onSubmit={handleCreateInterUnitRequest} className="flex flex-col flex-1 min-h-0">
+              <div className="p-6 md:p-8 space-y-4 overflow-y-auto flex-1">
               {interUnitError && (
                 <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-bold text-rose-700 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
@@ -2631,6 +2650,50 @@ export const JobRequestsList: React.FC = () => {
                 />
               </div>
 
+              {/* Client Name (Optional) */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                    CLIENT NAME <span className="text-[10px] font-bold text-slate-400 normal-case">(Optional)</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fetchPresets();
+                      setPresetsTab('client');
+                      setShowManagePresetsModal(true);
+                    }}
+                    className="text-[10px] font-extrabold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3 h-3 text-indigo-500" /> Manage List
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  list="inter-unit-client-suggestions-list"
+                  placeholder="e.g., En. Ahmad / End-Client Name (leave blank if internal collaboration)"
+                  value={interUnitClientName}
+                  onChange={(e) => setInterUnitClientName(e.target.value)}
+                  className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-indigo-600"
+                />
+                <datalist id="inter-unit-client-suggestions-list">
+                  {presetClients.map((c, idx) => (
+                    <option key={idx} value={c} />
+                  ))}
+                </datalist>
+              </div>
+
+              {/* Applicant Organization & Department (Optional) */}
+              <div>
+                <OrgSelector
+                  value={interUnitOrgSelection}
+                  onChange={setInterUnitOrgSelection}
+                  required={false}
+                  title="Applicant Organization & Department (Optional)"
+                  helperText="Select the end-client organization/department if this inter-unit request supports a client project"
+                />
+              </div>
+
               {/* Priority & Deadline */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -2710,9 +2773,10 @@ export const JobRequestsList: React.FC = () => {
                   className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800 focus:bg-white focus:border-indigo-600 focus:outline-none transition-all resize-none"
                 ></textarea>
               </div>
+              </div>
 
-              {/* Actions */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              {/* Pinned Bottom Action Bar */}
+              <div className="shrink-0 bg-white/95 backdrop-blur-sm border-t border-slate-100 px-6 md:px-8 py-4 flex items-center justify-end gap-3 shadow-[0_-6px_18px_-8px_rgba(15,23,42,0.1)]">
                 <button
                   type="button"
                   onClick={() => setShowInterUnitModal(false)}

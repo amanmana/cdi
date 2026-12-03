@@ -1893,6 +1893,12 @@ jobRequestsRouter.post('/inter-unit', async (c) => {
     const {
       title,
       description,
+      client_name,
+      client_company,
+      client_sector,
+      client_division,
+      client_department,
+      applicant_organization,
       target_unit,
       target_units,
       priority,
@@ -2001,7 +2007,29 @@ jobRequestsRouter.post('/inter-unit', async (c) => {
     const numbers = Math.floor(100000 + Math.random() * 900000).toString();
     const ticketNo = 'IU' + numbers;
 
-    const additionalData = JSON.stringify({
+    const resolvedCompany = client_company || applicant_organization?.company || null;
+    const resolvedSector = client_sector || applicant_organization?.sector || null;
+    const resolvedDivision = client_division || applicant_organization?.division || null;
+    const resolvedDept = client_department || applicant_organization?.department || null;
+
+    if (client_name && client_name.trim()) {
+      try {
+        const cVal = client_name.trim();
+        const customClientsRow = await db.prepare('SELECT value FROM system_settings WHERE key = ?').bind(`preset_custom_clients_${user.id}`).first<{ value: string }>();
+        let list: string[] = [];
+        if (customClientsRow?.value) {
+          try { list = JSON.parse(customClientsRow.value); } catch {}
+        }
+        if (!list.includes(cVal)) {
+          list.push(cVal);
+          await db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind(`preset_custom_clients_${user.id}`, JSON.stringify(list)).run();
+        }
+      } catch (e) {
+        console.error('Error updating inter-unit custom clients preset:', e);
+      }
+    }
+
+    const additionalDataObj: any = {
       is_inter_unit: true,
       request_type: 'inter_unit',
       target_units: targetUnitNames,
@@ -2019,10 +2047,28 @@ jobRequestsRouter.post('/inter-unit', async (c) => {
       priority: priority || 'normal',
       parent_job_id: parent_job_id || null,
       parent_ticket_no: parent_ticket_no || null,
-    });
+    };
+
+    if (resolvedCompany || resolvedDept) {
+      additionalDataObj.client_company = resolvedCompany;
+      additionalDataObj.client_sector = resolvedSector;
+      additionalDataObj.client_division = resolvedDivision;
+      additionalDataObj.client_department = resolvedDept;
+      additionalDataObj.applicant_organization = {
+        company: resolvedCompany,
+        sector: resolvedSector,
+        division: resolvedDivision,
+        department: resolvedDept,
+      };
+    }
+
+    const additionalData = JSON.stringify(additionalDataObj);
 
     const clientRoleDisplay = user.role === 'manager' ? 'Manager' : user.role === 'admin' ? 'Admin' : 'Unit Head';
-    const clientName = `${user.name} (${user.unit || clientRoleDisplay})`;
+    const derivedOrgClient = resolvedDept
+      ? (resolvedCompany ? `${resolvedDept} (${resolvedCompany})` : resolvedDept)
+      : (resolvedCompany || '');
+    const clientName = client_name?.trim() || derivedOrgClient || `${user.name} (${user.unit || clientRoleDisplay})`;
 
     const res = await db
       .prepare(
