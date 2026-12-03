@@ -192,9 +192,9 @@ admin.get('/dashboard-stats', async (c) => {
     const processing = await db.prepare(`SELECT COUNT(*) as count FROM job_requests j ${procClause}`).bind(...procParams).first<{ count: number }>();
 
     const compParams = [...params];
-    const compClause = whereClause 
-      ? `${whereClause} AND (j.status = 'completed' OR j.id IN (SELECT DISTINCT job_request_id FROM workflow_logs WHERE action = 'STAFF_DONE'))` 
-      : " WHERE (j.status = 'completed' OR j.id IN (SELECT DISTINCT job_request_id FROM workflow_logs WHERE action = 'STAFF_DONE'))";
+    const compClause = whereClause
+      ? `${whereClause} AND j.status = 'completed'`
+      : " WHERE j.status = 'completed'";
     const completed = await db.prepare(`SELECT COUNT(*) as count FROM job_requests j ${compClause}`).bind(...compParams).first<{ count: number }>();
 
     const holdParams = [...params];
