@@ -1455,8 +1455,9 @@ export const JobRequestsList: React.FC = () => {
               </button>
             </div>
 
-            {/* Form Body */}
-            <form onSubmit={handleCreateSelfTask} className="p-6 md:p-8 space-y-4 overflow-y-auto">
+            {/* Form Body + Pinned Footer */}
+            <form onSubmit={handleCreateSelfTask} className="flex flex-col flex-1 min-h-0">
+              <div className="p-6 md:p-8 space-y-4 overflow-y-auto flex-1">
               {/* 1. WORK TITLE */}
               <div>
                 <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
@@ -1948,8 +1949,10 @@ export const JobRequestsList: React.FC = () => {
                   className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800 focus:bg-white focus:border-purple-600 focus:outline-none transition-all resize-none"
                 ></textarea>
               </div>
+              </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              {/* Pinned Bottom Action Bar */}
+              <div className="shrink-0 bg-white/95 backdrop-blur-sm border-t border-slate-100 px-6 md:px-8 py-4 flex items-center justify-end gap-3 shadow-[0_-6px_18px_-8px_rgba(15,23,42,0.1)]">
                 <button
                   type="button"
                   onClick={() => setShowSelfModal(false)}
