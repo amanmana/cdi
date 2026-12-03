@@ -46,14 +46,24 @@ export const JobRequestsList: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [staffMembers, setStaffMembers] = useState<any[]>([]);
+  const [newWorkNature, setNewWorkNature] = useState<'deliverable' | 'operational'>('deliverable');
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newClientName, setNewClientName] = useState('');
   const [newClientEmail, setNewClientEmail] = useState('');
+  const [newOrgSelection, setNewOrgSelection] = useState<OrgSelection>({
+    company: '',
+    sector: '',
+    division: '',
+    department: '',
+  });
+  const [newProject, setNewProject] = useState('');
+  const [newProjectId, setNewProjectId] = useState<string>('');
+  const [newStatus, setNewStatus] = useState<'staff_processing' | 'completed'>('staff_processing');
   const [newUnit, setNewUnit] = useState('');
   const [selectedStaffIds, setSelectedStaffIds] = useState<number[]>([]);
-  const [newStartDate, setNewStartDate] = useState('');
-  const [newDeadline, setNewDeadline] = useState('');
+  const [newStartDate, setNewStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [newDeadline, setNewDeadline] = useState(new Date().toISOString().split('T')[0]);
 
   // Self-Initiated Task Modal State
   const [showSelfModal, setShowSelfModal] = useState(false);
@@ -178,6 +188,57 @@ export const JobRequestsList: React.FC = () => {
     if (userUnitName && s.unit && s.unit.toLowerCase().trim() === userUnitName.toLowerCase().trim()) return true;
     return false;
   });
+
+  // Head Units strictly under this Manager's department (or all operational Unit Heads for Admin)
+  const managerUnitHeads = useMemo(() => {
+    const excludedNames = ['administrator', 'admin', 'it support', 'executive management'];
+    const relevantUnits = unitsList.filter((u: any) => {
+      if (!u?.name || excludedNames.includes(u.name.toLowerCase().trim())) return false;
+      if (user?.role === 'admin') return true;
+      if (userDeptId && u.department_id && String(u.department_id) === String(userDeptId)) return true;
+      if (managedUnitIds.length > 0 && u.id && managedUnitIds.includes(Number(u.id))) return true;
+      if (managedUnits.length > 0 && managedUnits.some((mu) => mu.toLowerCase().trim() === u.name.toLowerCase().trim())) return true;
+      return false;
+    });
+
+    const headMap = new Map<number, { id: number; name: string; unit: string; avatar_url?: string }>();
+
+    // Primary source: units.head_id from relevant units
+    relevantUnits.forEach((u: any) => {
+      const hId = Number(u.head_id);
+      if (!hId || hId === Number(user?.id)) return;
+      const staffMatch = staffMembers.find((s: any) => Number(s.id) === hId);
+      const existing = headMap.get(hId);
+      if (existing) {
+        if (!existing.unit.includes(u.name)) {
+          existing.unit = `${existing.unit}, ${u.name}`;
+        }
+      } else {
+        headMap.set(hId, {
+          id: hId,
+          name: staffMatch?.name || u.head_name || `Head of ${u.name}`,
+          unit: u.name,
+          avatar_url: staffMatch?.avatar_url,
+        });
+      }
+    });
+
+    // Secondary fallback: unitStaffList members flagged is_unit_head
+    unitStaffList.forEach((s: any) => {
+      const sId = Number(s.id);
+      if (!sId || sId === Number(user?.id) || !Boolean(s.is_unit_head)) return;
+      if (!headMap.has(sId)) {
+        headMap.set(sId, {
+          id: sId,
+          name: s.name,
+          unit: s.unit || '',
+          avatar_url: s.avatar_url,
+        });
+      }
+    });
+
+    return Array.from(headMap.values());
+  }, [unitsList, staffMembers, unitStaffList, user, userDeptId, managedUnits, managedUnitIds]);
 
   // Manage Presets State
   const [showManagePresetsModal, setShowManagePresetsModal] = useState(false);
@@ -497,14 +558,20 @@ export const JobRequestsList: React.FC = () => {
   }, [token, search, user?.is_unit_head]);
 
   const handleOpenCreateModal = () => {
+    const today = new Date().toISOString().split('T')[0];
+    setNewWorkNature('deliverable');
     setNewTitle('');
     setNewDescription('');
     setNewClientName('');
     setNewClientEmail('');
+    setNewOrgSelection({ company: '', sector: '', division: '', department: '' });
+    setNewProject('');
+    setNewProjectId('');
+    setNewStatus('staff_processing');
     setNewUnit(user?.acting_manager_unit || user?.unit || (unitsList[0]?.name || 'Graphic & Web'));
-    setSelectedStaffIds([]);
-    setNewStartDate('');
-    setNewDeadline('');
+    setSelectedStaffIds(user?.id ? [Number(user.id)] : []);
+    setNewStartDate(today);
+    setNewDeadline(today);
     setIsCreateModalOpen(true);
   };
 
@@ -519,14 +586,26 @@ export const JobRequestsList: React.FC = () => {
   const handleCreateInternalJob = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) {
-      alert('Please enter a project title.');
+      alert('Please enter a work title.');
       return;
     }
     const todayStr = new Date().toISOString().split('T')[0];
     if (newDeadline && newDeadline < todayStr) {
-      alert('Target deadline cannot be in the past (must be today or later).');
+      alert('Dateline / Deadline cannot be in the past (must be today or later).');
       return;
     }
+    if (newStartDate && newDeadline && newDeadline < newStartDate) {
+      alert('Dateline / Deadline cannot be earlier than Execution Date.');
+      return;
+    }
+
+    const isOperational = newWorkNature === 'operational';
+    const derivedClientName = newOrgSelection.department
+      ? newOrgSelection.company
+        ? `${newOrgSelection.department} (${newOrgSelection.company})`
+        : newOrgSelection.department
+      : newOrgSelection.company || '';
+    const finalClientName = isOperational ? '' : (newClientName.trim() || derivedClientName);
 
     setCreating(true);
     try {
@@ -539,19 +618,31 @@ export const JobRequestsList: React.FC = () => {
         body: JSON.stringify({
           title: newTitle.trim(),
           description: newDescription.trim(),
-          client_name: newClientName.trim() || 'Internal Work / Meeting',
+          client_name: finalClientName,
           client_email: newClientEmail.trim() || user?.email || 'internal@cdi.app',
-          unit: newUnit || user?.acting_manager_unit || user?.unit || 'Graphic & Web',
-          assigned_staff_ids: user?.id ? [user.id] : [],
-          start_date: newStartDate || null,
-          deadline: newDeadline || null,
+          client_company: isOperational ? null : (newOrgSelection.company || null),
+          client_sector: isOperational ? null : (newOrgSelection.sector || null),
+          client_division: isOperational ? null : (newOrgSelection.division || null),
+          client_department: isOperational ? null : (newOrgSelection.department || null),
+          applicant_organization: !isOperational && newOrgSelection.company ? newOrgSelection : null,
+          project_name: isOperational ? '' : newProject.trim(),
+          project_id: !isOperational && newProjectId ? Number(newProjectId) : null,
+          work_nature: newWorkNature,
+          status: newStatus,
+          unit: newUnit || user?.acting_manager_unit || user?.unit || '',
+          assigned_staff_ids: isOperational
+            ? (user?.id ? [Number(user.id)] : [])
+            : (selectedStaffIds.length > 0 ? selectedStaffIds : (user?.id ? [Number(user.id)] : [])),
+          start_date: newStartDate || todayStr,
+          deadline: newDeadline || newStartDate || todayStr,
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         setIsCreateModalOpen(false);
         fetchRequests();
+        fetchPresets();
         alert(`Internal job created successfully! (Ticket: ${data.ticket_no})`);
       } else {
         alert(data.error || 'Failed to create internal job.');
@@ -1269,8 +1360,9 @@ export const JobRequestsList: React.FC = () => {
       </div>
 
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-[9999] !mt-0 bg-slate-900/75 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-100 w-full max-w-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[9999] !mt-0 bg-slate-900/75 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-100 w-full max-w-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+            {/* Header */}
             <div className="bg-slate-900 text-white p-6 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/30 shrink-0">
@@ -1289,106 +1381,47 @@ export const JobRequestsList: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleCreateInternalJob} className="p-6 md:p-8 space-y-6 overflow-y-auto flex-1">
-              <div className="space-y-4">
+
+            {/* Form Body + Pinned Footer */}
+            <form onSubmit={handleCreateInternalJob} className="flex flex-col flex-1 min-h-0">
+              <div className="p-6 md:p-8 space-y-4 overflow-y-auto flex-1">
+                {/* 1. WORK TITLE */}
                 <div>
                   <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                    PROJECT / TASK TITLE <span className="text-rose-500">*</span>
+                    WORK TITLE <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Corporate Annual Report 2026..."
+                    placeholder="e.g., Corporate Annual Report 2026 / Management Meeting..."
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
                   />
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+                {/* 2. EXECUTION DATE, DATELINE / DEADLINE & TASK STATUS */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                      REQUESTER NAME
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Management Directive / Upper Management"
-                      value={newClientName}
-                      onChange={(e) => setNewClientName(e.target.value)}
-                      className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                      REFERENCE EMAIL (OPTIONAL)
-                    </label>
-                    <input
-                      type="email"
-                      placeholder="e.g. requester@example.com"
-                      value={newClientEmail}
-                      onChange={(e) => setNewClientEmail(e.target.value)}
-                      className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
-                    />
-                  </div>
-                </div>
-                {user?.role === 'admin' ? (
-                  <div>
-                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                      RESPONSIBLE UNIT
-                    </label>
-                    <select
-                      value={newUnit}
-                      onChange={(e) => setNewUnit(e.target.value)}
-                      className="select select-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
-                    >
-                      {unitsList.map((u) => (
-                        <option key={u.id} value={u.name}>
-                          {u.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                      UNIT
-                    </label>
-                    <input
-                      type="text"
-                      disabled
-                      value={activeManagerUnit || 'Graphic & Web'}
-                      className="input input-bordered w-full h-11 bg-slate-100 border-slate-200 rounded-xl text-xs font-bold text-slate-500 cursor-not-allowed"
-                    />
-                  </div>
-                )}
-                <div>
-                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                    DESCRIPTION / SCOPE DETAILS
-                  </label>
-                  <textarea
-                    rows={3}
-                    placeholder="Enter project description or scope details..."
-                    value={newDescription}
-                    onChange={(e) => setNewDescription(e.target.value)}
-                    className="textarea textarea-bordered w-full bg-slate-50 border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:border-blue-600"
-                  ></textarea>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      START DATE
+                      EXECUTION DATE
                     </label>
                     <input
                       type="date"
                       value={newStartDate}
-                      onChange={(e) => setNewStartDate(e.target.value)}
+                      onChange={(e) => {
+                        setNewStartDate(e.target.value);
+                        if (!newDeadline || newDeadline < e.target.value) {
+                          setNewDeadline(e.target.value);
+                        }
+                      }}
                       className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
                     />
                   </div>
+
                   <div>
-                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-rose-500" />
-                      TARGET DEADLINE
+                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                      DATELINE / DEADLINE
                     </label>
                     <input
                       type="date"
@@ -1398,9 +1431,314 @@ export const JobRequestsList: React.FC = () => {
                       className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
                     />
                   </div>
+
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                      TASK STATUS
+                    </label>
+                    <select
+                      value={newStatus}
+                      onChange={(e) => setNewStatus(e.target.value as 'staff_processing' | 'completed')}
+                      className="select select-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
+                    >
+                      <option value="staff_processing">🔵 In Progress</option>
+                      <option value="completed">🟢 Completed</option>
+                    </select>
+                  </div>
                 </div>
+
+                {/* 3. WORK CLASSIFICATION & NATURE */}
+                <div>
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                    WORK CLASSIFICATION & NATURE
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {/* Option A: Creative Output */}
+                    <button
+                      type="button"
+                      onClick={() => setNewWorkNature('deliverable')}
+                      className={`flex items-start gap-3 p-3 rounded-2xl border text-left transition-all relative cursor-pointer ${
+                        newWorkNature === 'deliverable'
+                          ? 'bg-blue-50/90 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                          : 'bg-slate-50/70 border-slate-200 hover:border-slate-300 hover:bg-slate-100/60'
+                      }`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                          newWorkNature === 'deliverable'
+                            ? 'bg-blue-600 text-white shadow-xs shadow-blue-500/30'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        <Palette className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0 pr-4">
+                        <div className="text-xs font-black tracking-tight text-slate-900">
+                          Creative Output
+                        </div>
+                        <p className="text-[10px] text-slate-500 font-medium leading-tight mt-0.5">
+                          Unit deliverables & management directives
+                        </p>
+                      </div>
+                      {newWorkNature === 'deliverable' && (
+                        <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center absolute top-3 right-3 shadow-xs">
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </div>
+                      )}
+                    </button>
+
+                    {/* Option B: Operational & Official Duty */}
+                    <button
+                      type="button"
+                      onClick={() => setNewWorkNature('operational')}
+                      className={`flex items-start gap-3 p-3 rounded-2xl border text-left transition-all relative cursor-pointer ${
+                        newWorkNature === 'operational'
+                          ? 'bg-blue-50/90 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                          : 'bg-slate-50/70 border-slate-200 hover:border-slate-300 hover:bg-slate-100/60'
+                      }`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                          newWorkNature === 'operational'
+                            ? 'bg-blue-600 text-white shadow-xs shadow-blue-500/30'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        <Briefcase className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0 pr-4">
+                        <div className="text-xs font-black tracking-tight text-slate-900">
+                          Operational & Official Duty
+                        </div>
+                        <p className="text-[10px] text-slate-500 font-medium leading-tight mt-0.5">
+                          Meetings, training, discussions & official duties
+                        </p>
+                      </div>
+                      {newWorkNature === 'operational' && (
+                        <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center absolute top-3 right-3 shadow-xs">
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </div>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* GROUP A: CREATIVE OUTPUT FIELDS */}
+                {newWorkNature === 'deliverable' && (
+                  <>
+                    {/* A1. CLIENT NAME */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                          CLIENT NAME
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            fetchPresets();
+                            setPresetsTab('client');
+                            setShowManagePresetsModal(true);
+                          }}
+                          className="text-[10px] font-extrabold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3 text-blue-500" /> Manage List
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        list="client-suggestions-list"
+                        placeholder="e.g., En. Ahmad / Requestor Name..."
+                        value={newClientName}
+                        onChange={(e) => setNewClientName(e.target.value)}
+                        className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
+                      />
+                    </div>
+
+                    {/* A2. APPLICANT ORGANIZATION & DEPARTMENT */}
+                    <div>
+                      <OrgSelector
+                        value={newOrgSelection}
+                        onChange={setNewOrgSelection}
+                        required={false}
+                        title="Applicant Organization & Department"
+                        helperText="Specify official company, sector, division, and department for administrative routing"
+                      />
+                    </div>
+
+                    {/* A3. PROJECT */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                          PROJECT
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            fetchPresets();
+                            setPresetsTab('project');
+                            setShowManagePresetsModal(true);
+                          }}
+                          className="text-[10px] font-extrabold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3 text-blue-500" /> Manage List
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        list="project-suggestions-list"
+                        placeholder="Type or select Project..."
+                        value={newProject}
+                        onChange={(e) => setNewProject(e.target.value)}
+                        className="input input-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
+                      />
+                    </div>
+
+                    {/* A4. LINK TO MEGA PROJECT (OPTIONAL) */}
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                        <span>LINK TO MEGA PROJECT (OPTIONAL)</span>
+                        <span className="text-[10px] text-blue-600 font-extrabold lowercase">contributes to collective progress</span>
+                      </label>
+                      <select
+                        value={newProjectId}
+                        onChange={(e) => setNewProjectId(e.target.value)}
+                        className="select select-bordered w-full h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:border-blue-600"
+                      >
+                        <option value="">-- None (Standalone Unit Work) --</option>
+                        {megaProjectsList.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            #{p.code} — {p.title} ({p.status.toUpperCase()})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* A5. ASSIGN TEAM MEMBERS (Myself + Head Units under this Manager only) */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                          ASSIGN TEAM MEMBERS <span className="text-blue-600 font-extrabold lowercase">({selectedStaffIds.length} selected)</span>
+                        </label>
+                        <span className="text-[10px] text-slate-400 font-medium">Head Units under your department</span>
+                      </div>
+
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+                        <div className="flex flex-wrap gap-2">
+                          {/* Myself (Manager) */}
+                          {(() => {
+                            const myId = Number(user?.id);
+                            const isSelected = selectedStaffIds.includes(myId);
+                            return (
+                              <label
+                                key={myId}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                                  isSelected
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-500/20'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => handleToggleStaffSelect(myId)}
+                                  className="checkbox checkbox-xs rounded checkbox-primary"
+                                />
+                                <span>Myself ({user?.name})</span>
+                              </label>
+                            );
+                          })()}
+
+                          {/* Head Units under Manager's Department */}
+                          {managerUnitHeads.map((hu) => {
+                            const isSelected = selectedStaffIds.includes(hu.id);
+                            return (
+                              <label
+                                key={hu.id}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                                  isSelected
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-500/20'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => handleToggleStaffSelect(hu.id)}
+                                  className="checkbox checkbox-xs rounded checkbox-primary"
+                                />
+                                <div className={`w-5 h-5 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-bold ${
+                                  isSelected ? 'bg-blue-700 text-white' : 'bg-slate-100 text-blue-700 border border-slate-200'
+                                }`}>
+                                  {hu.avatar_url ? (
+                                    <img src={hu.avatar_url} alt={hu.name} className="w-full h-full object-cover" />
+                                  ) : (
+                                    hu.name ? hu.name.charAt(0).toUpperCase() : '?'
+                                  )}
+                                </div>
+                                <span>
+                                  {hu.name} {hu.unit ? `(${hu.unit})` : ''} ★
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+
+                        {managerUnitHeads.filter((hu) => selectedStaffIds.includes(hu.id)).length > 1 && (
+                          <p className="text-[11px] font-semibold text-blue-700 bg-blue-50/90 border border-blue-200/80 rounded-xl px-3 py-1.5">
+                            Multiple Head Units selected — this directive will launch as a parallel <strong>Multi-Unit</strong> project so each Head Unit can assign and manage their team independently.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* GROUP B: OPERATIONAL & OFFICIAL DUTY BANNER */}
+                {newWorkNature === 'operational' && (
+                  <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100 flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-blue-100 flex items-center justify-center shrink-0 text-blue-700 mt-0.5">
+                      <Briefcase className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">
+                        Operational & Official Duty Mode
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                        Record your meetings, training, discussions, or official management duties directly under your own log. Please describe activity details in the <span className="font-bold text-slate-700">Work Details & Outcome Summary</span> section below.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* WORK DETAILS & OUTCOME SUMMARY (Visible in both Creative Output & Operational Duty) */}
+                <div>
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                    WORK DETAILS & OUTCOME SUMMARY
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Describe key activities performed and final results..."
+                    value={newDescription}
+                    onChange={(e) => setNewDescription(e.target.value)}
+                    className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800 focus:bg-white focus:border-blue-600 focus:outline-none transition-all resize-none"
+                  ></textarea>
+                </div>
+
+                {/* Shared Datalists (when Create Internal Job modal is open without Direct Task modal) */}
+                <datalist id="client-suggestions-list">
+                  {presetClients.map((c, idx) => (
+                    <option key={idx} value={c} />
+                  ))}
+                </datalist>
+                <datalist id="project-suggestions-list">
+                  {presetProjects.map((p, idx) => (
+                    <option key={idx} value={p} />
+                  ))}
+                </datalist>
               </div>
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+
+              {/* Pinned Bottom Action Bar */}
+              <div className="shrink-0 bg-white/95 backdrop-blur-sm border-t border-slate-100 px-6 md:px-8 py-4 flex items-center justify-end gap-3 shadow-[0_-6px_18px_-8px_rgba(15,23,42,0.1)]">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}

@@ -1491,7 +1491,7 @@ export const JobRequestDetail: React.FC = () => {
         if (v === null || v === undefined || v === '' || typeof v === 'object') return;
         const lower = k.toLowerCase();
         if (lower.endsWith('_id') || lower === 'id' || lower.endsWith('_ids')) return;
-        if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'created_by_id', 'created_by_name'].includes(lower)) return;
+        if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_internal_job', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'created_by_id', 'created_by_name'].includes(lower)) return;
         if (lower.includes('kanban')) return;
         if (combinedFields[k] === undefined) {
           combinedFields[k] = v;
@@ -2764,7 +2764,7 @@ export const JobRequestDetail: React.FC = () => {
                       // Hide raw database IDs
                       if (lower.endsWith('_id') || lower === 'id' || lower.endsWith('_ids')) return false;
                       // Hide internal routing/type flags
-                      if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'description', 'detailed_description', 'created_by_id', 'created_by_name'].includes(lower)) return false;
+                      if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_internal_job', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'description', 'detailed_description', 'created_by_id', 'created_by_name'].includes(lower)) return false;
                       // Hide internal Unit Kanban operational workflow states (unit-level tracking)
                       if (lower.includes('kanban')) return false;
                       // Hide duplicate service display label if service_name exists
@@ -6719,7 +6719,7 @@ export const JobRequestDetail: React.FC = () => {
                       if (v === null || v === undefined || v === '' || typeof v === 'object') return false;
                       const lower = k.toLowerCase();
                       if (lower.endsWith('_id') || lower === 'id' || lower.endsWith('_ids')) return false;
-                      if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'description', 'detailed_description', 'created_by_id', 'created_by_name'].includes(lower)) return false;
+                      if (['is_inter_unit', 'request_type', 'staff_tasks', 'handoff', 'collaborator_completed_notice', 'is_direct_task', 'is_internal_job', 'is_operational_duty', 'custom_fields', 'is_multi_unit', 'target_units', 'target_unit_ids', 'unit_assignments', 'selected_services', 'routing_target', 'assistance_requests', 'description', 'detailed_description', 'created_by_id', 'created_by_name'].includes(lower)) return false;
                       if (lower.includes('kanban')) return false;
                       if (lower === 'service_display_label' && request.additional_data?.service_name) return false;
                       return true;

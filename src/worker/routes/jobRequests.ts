@@ -1404,80 +1404,272 @@ jobRequestsRouter.post('/create-internal', async (c) => {
     return c.json({ error: 'Unauthorized. Only Managers or Admins can create internal jobs.' }, 403);
   }
 
-  const { title, description, client_name, client_email, unit, assigned_staff_ids, start_date, deadline } = await c.req.json();
-
-  if (!title) {
-    return c.json({ error: 'Title is required.' }, 400);
-  }
-
-  const todayStr = new Date().toISOString().split('T')[0];
-  if (deadline && String(deadline).trim() < todayStr) {
-    return c.json({ error: 'Target deadline cannot be in the past.' }, 400);
-  }
-  if (start_date && deadline && String(deadline).trim() < String(start_date).trim()) {
-    return c.json({ error: 'Target deadline cannot be earlier than start date.' }, 400);
-  }
-
-  const targetUnit = unit || user.acting_manager_unit || user.unit || 'Graphic & Web';
-  const numbers = Math.floor(100000 + Math.random() * 900000).toString();
-  const ticketNo = 'INT' + numbers;
-
-  const unitRow = await db
-    .prepare('SELECT id FROM units WHERE name = ?')
-    .bind(targetUnit)
-    .first<{ id: number }>();
-  const unitId = unitRow?.id || null;
-
-  const assignedStr = Array.isArray(assigned_staff_ids) && assigned_staff_ids.length > 0
-    ? assigned_staff_ids.join(',')
-    : user.id.toString();
-
-  const res = await db
-    .prepare(
-      `INSERT INTO job_requests (ticket_no, client_name, client_email, title, description, unit, unit_id, status, current_step_name, assigned_staff_ids, start_date, deadline, created_at, updated_at) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'staff_processing', 'Staff Processing & Design', ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
-    )
-    .bind(
-      ticketNo,
-      client_name || 'Pihak Atasan / Management Directive',
-      client_email || user.email || 'internal@cdi.app',
+  try {
+    const {
       title,
-      description || '',
-      targetUnit,
-      unitId,
-      assignedStr,
-      start_date || null,
-      deadline || null
-    )
-    .run();
+      description,
+      client_name,
+      client_email,
+      client_company,
+      client_sector,
+      client_division,
+      client_department,
+      applicant_organization,
+      project_name,
+      project_id,
+      work_nature,
+      status,
+      unit,
+      assigned_staff_ids,
+      start_date,
+      deadline,
+    } = await c.req.json();
 
-  const requestId = res.meta.last_row_id as number;
-
-  let staffNamesStr = 'None';
-  if (Array.isArray(assigned_staff_ids) && assigned_staff_ids.length > 0) {
-    const placeholders = assigned_staff_ids.map(() => '?').join(',');
-    const { results: staffUsers } = await db.prepare(`
-      SELECT name FROM users WHERE id IN (${placeholders})
-    `).bind(...assigned_staff_ids).all();
-    if (staffUsers && staffUsers.length > 0) {
-      staffNamesStr = staffUsers.map((u: any) => u.name).join(', ');
+    if (!title || !String(title).trim()) {
+      return c.json({ error: 'Work title is required.' }, 400);
     }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    if (deadline && String(deadline).trim() < todayStr) {
+      return c.json({ error: 'Dateline / Deadline cannot be in the past.' }, 400);
+    }
+    if (start_date && deadline && String(deadline).trim() < String(start_date).trim()) {
+      return c.json({ error: 'Dateline / Deadline cannot be earlier than execution date.' }, 400);
+    }
+
+    const isOperational = work_nature === 'operational' || work_nature === 'operational_duty';
+    const finalStatus = status === 'completed' ? 'completed' : 'staff_processing';
+    const stepName = finalStatus === 'completed' ? 'Completed' : 'Staff Processing';
+
+    const userDeptId = (user as any).managed_department_id || (user as any).department_id || (user as any).acting_manager_department_id || null;
+
+    // Resolve selected assignees
+    const rawSelectedIds: number[] = isOperational
+      ? [Number(user.id)]
+      : (Array.isArray(assigned_staff_ids) && assigned_staff_ids.length > 0
+          ? Array.from(new Set(assigned_staff_ids.map((id: any) => Number(id)).filter(Boolean)))
+          : [Number(user.id)]);
+
+    // Find units led by selected Head Units (for Creative Output)
+    let matchedHeadUnits: Array<{ id: number; name: string; department_id: number | null; head_id: number }> = [];
+    if (!isOperational && rawSelectedIds.length > 0) {
+      const ph = rawSelectedIds.map(() => '?').join(',');
+      const { results: headUnitRows } = await db
+        .prepare(`SELECT id, name, department_id, head_id FROM units WHERE head_id IN (${ph}) AND name NOT IN ('Administrator', 'Admin') ORDER BY id ASC`)
+        .bind(...rawSelectedIds)
+        .all<{ id: number; name: string; department_id: number | null; head_id: number }>();
+      matchedHeadUnits = headUnitRows || [];
+    }
+
+    const isMultiUnitInternal = !isOperational && matchedHeadUnits.length > 1;
+    const numbers = Math.floor(100000 + Math.random() * 900000).toString();
+    const ticketNo = (isMultiUnitInternal ? 'MU' : 'INT') + numbers;
+
+    let targetUnit = '';
+    let unitId: number | null = null;
+    let departmentId: number | null = userDeptId ? Number(userDeptId) : null;
+
+    if (isMultiUnitInternal) {
+      targetUnit = matchedHeadUnits.map((u) => u.name).join(', ');
+      unitId = matchedHeadUnits[0].id;
+      departmentId = departmentId || matchedHeadUnits[0].department_id || null;
+    } else if (!isOperational && matchedHeadUnits.length === 1) {
+      targetUnit = matchedHeadUnits[0].name;
+      unitId = matchedHeadUnits[0].id;
+      departmentId = departmentId || matchedHeadUnits[0].department_id || null;
+    } else {
+      // Operational duty or Manager-only task
+      let fallbackUnitName = unit || (user as any).acting_manager_unit || user.unit || '';
+      if (!fallbackUnitName && departmentId) {
+        const deptFirstUnit = await db
+          .prepare(`SELECT id, name FROM units WHERE department_id = ? AND name NOT IN ('Administrator', 'Admin') ORDER BY id ASC LIMIT 1`)
+          .bind(departmentId)
+          .first<{ id: number; name: string }>();
+        if (deptFirstUnit) {
+          fallbackUnitName = deptFirstUnit.name;
+          unitId = deptFirstUnit.id;
+        }
+      }
+      targetUnit = fallbackUnitName || 'Management';
+      if (!unitId && targetUnit) {
+        const unitRow = await db
+          .prepare('SELECT id, department_id FROM units WHERE name = ?')
+          .bind(targetUnit)
+          .first<{ id: number; department_id: number | null }>();
+        unitId = unitRow?.id || null;
+        departmentId = departmentId || unitRow?.department_id || null;
+      }
+    }
+
+    const assignedStr = rawSelectedIds.join(',');
+
+    // Organization & Client Name resolution
+    const resolvedCompany = isOperational ? null : (client_company || applicant_organization?.company || null);
+    const resolvedSector = isOperational ? null : (client_sector || applicant_organization?.sector || null);
+    const resolvedDivision = isOperational ? null : (client_division || applicant_organization?.division || null);
+    const resolvedDept = isOperational ? null : (client_department || applicant_organization?.department || null);
+
+    const derivedOrgClient = resolvedDept
+      ? (resolvedCompany ? `${resolvedDept} (${resolvedCompany})` : resolvedDept)
+      : (resolvedCompany || '');
+
+    const finalClientName = isOperational
+      ? `Operational Duty (${user.name})`
+      : (client_name?.trim() || derivedOrgClient || `Management Directive (${user.name})`);
+
+    const fullDescription = `${description || ''}${!isOperational && project_name?.trim() ? `\n\n[PROJECT: ${project_name.trim()}]` : ''}`.trim();
+
+    // Save custom presets for Manager (Client Name & Project)
+    if (!isOperational && client_name && client_name.trim()) {
+      try {
+        const cVal = client_name.trim();
+        const customClientsRow = await db.prepare('SELECT value FROM system_settings WHERE key = ?').bind(`preset_custom_clients_${user.id}`).first<{ value: string }>();
+        let list: string[] = [];
+        if (customClientsRow?.value) {
+          try { list = JSON.parse(customClientsRow.value); } catch {}
+        }
+        if (!list.includes(cVal)) {
+          list.push(cVal);
+          await db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind(`preset_custom_clients_${user.id}`, JSON.stringify(list)).run();
+        }
+      } catch (e) {
+        console.error('Error updating manager custom clients preset:', e);
+      }
+    }
+
+    if (!isOperational && project_name && project_name.trim()) {
+      try {
+        const pVal = project_name.trim();
+        const customProjectsRow = await db.prepare('SELECT value FROM system_settings WHERE key = ?').bind(`preset_custom_projects_${user.id}`).first<{ value: string }>();
+        let list: string[] = [];
+        if (customProjectsRow?.value) {
+          try { list = JSON.parse(customProjectsRow.value); } catch {}
+        }
+        if (!list.includes(pVal)) {
+          list.push(pVal);
+          await db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind(`preset_custom_projects_${user.id}`, JSON.stringify(list)).run();
+        }
+      } catch (e) {
+        console.error('Error updating manager custom projects preset:', e);
+      }
+    }
+
+    // Build structured additional_data
+    const additionalDataObj: any = {
+      is_internal_job: true,
+      created_by_id: user.id,
+      created_by_name: user.name,
+      work_nature: isOperational ? 'operational_duty' : 'deliverable',
+    };
+    if (isOperational) {
+      additionalDataObj.is_operational_duty = true;
+    }
+    if (resolvedCompany || resolvedDept) {
+      additionalDataObj.client_company = resolvedCompany;
+      additionalDataObj.client_sector = resolvedSector;
+      additionalDataObj.client_division = resolvedDivision;
+      additionalDataObj.client_department = resolvedDept;
+      additionalDataObj.applicant_organization = {
+        company: resolvedCompany,
+        sector: resolvedSector,
+        division: resolvedDivision,
+        department: resolvedDept,
+      };
+    }
+
+    if (isMultiUnitInternal) {
+      const nowIso = new Date().toISOString();
+      const unitAssignments: Record<string, any> = {};
+      matchedHeadUnits.forEach((u) => {
+        unitAssignments[u.name] = {
+          status: 'accepted',
+          manager_approved: true,
+          approved_by: user.name,
+          approved_at: nowIso,
+          assigned_staff_ids: [u.head_id],
+          unit_id: u.id,
+        };
+      });
+      additionalDataObj.is_multi_unit = true;
+      additionalDataObj.target_units = matchedHeadUnits.map((u) => u.name);
+      additionalDataObj.target_unit_ids = matchedHeadUnits.map((u) => u.id);
+      additionalDataObj.unit_assignments = unitAssignments;
+    }
+
+    const res = await db
+      .prepare(
+        `INSERT INTO job_requests (ticket_no, client_name, client_email, title, description, unit, unit_id, department_id, status, current_step_name, assigned_staff_ids, start_date, deadline, project_id, additional_data, created_at, updated_at) 
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+      )
+      .bind(
+        ticketNo,
+        finalClientName,
+        client_email?.trim() || user.email || 'internal@cdi.app',
+        String(title).trim(),
+        fullDescription,
+        targetUnit,
+        unitId,
+        departmentId,
+        finalStatus,
+        stepName,
+        assignedStr,
+        start_date || todayStr,
+        deadline || start_date || todayStr,
+        !isOperational && project_id ? Number(project_id) : null,
+        JSON.stringify(additionalDataObj)
+      )
+      .run();
+
+    const requestId = res.meta.last_row_id as number;
+
+    let staffNamesStr = user.name;
+    if (rawSelectedIds.length > 0) {
+      const placeholders = rawSelectedIds.map(() => '?').join(',');
+      const { results: staffUsers } = await db
+        .prepare(`SELECT name FROM users WHERE id IN (${placeholders})`)
+        .bind(...rawSelectedIds)
+        .all();
+      if (staffUsers && staffUsers.length > 0) {
+        staffNamesStr = staffUsers.map((u: any) => u.name).join(', ');
+      }
+    }
+
+    await db
+      .prepare(
+        `INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, from_step_name, to_step_name, comment)
+         VALUES (?, 'INTERNAL_CREATE', ?, ?, 'Management Directive', ?, ?)`
+      )
+      .bind(
+        requestId,
+        user.id,
+        user.name,
+        stepName,
+        isOperational
+          ? `Recorded operational / official duty "${String(title).trim()}"`
+          : `Created internal job "${String(title).trim()}" for ${targetUnit}. Assigned: ${staffNamesStr}`
+      )
+      .run();
+
+    if (finalStatus === 'completed') {
+      await db
+        .prepare(
+          `INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, from_step_name, to_step_name, comment)
+           VALUES (?, 'STAFF_DONE', ?, ?, 'Staff Processing', 'Completed', 'Completed internal job record')`
+        )
+        .bind(requestId, user.id, user.name)
+        .run();
+    }
+
+    return c.json({
+      success: true,
+      message: 'Internal job created successfully.',
+      ticket_no: ticketNo,
+      id: requestId,
+    });
+  } catch (err: any) {
+    console.error('Error in /create-internal handler:', err);
+    return c.json({ error: err?.message || 'Failed to create internal job.' }, 500);
   }
-
-  await db
-    .prepare(
-      `INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, from_step_name, to_step_name, comment)
-       VALUES (?, 'INTERNAL_CREATE', ?, ?, 'Direct Creation', 'Staff Processing & Design', ?)`
-    )
-    .bind(requestId, user.id, user.name, `Created internal job "${title}". Assigned team: ${staffNamesStr}`)
-    .run();
-
-  return c.json({
-    success: true,
-    message: 'Internal job created successfully.',
-    ticket_no: ticketNo,
-    id: requestId
-  });
 });
 
 // POST /api/job-requests/self-initiated - Self-Initiated Staff Task Logging
