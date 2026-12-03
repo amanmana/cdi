@@ -1834,7 +1834,7 @@ export const JobRequestDetail: React.FC = () => {
         );
       }
       return (
-        <span className="bg-blue-600 text-white font-black uppercase text-xs px-4 py-2 rounded-xl tracking-wider shadow-sm">
+        <span className="bg-amber-400 text-amber-950 border border-amber-300 font-black uppercase text-xs px-4 py-2 rounded-xl tracking-wider shadow-md shadow-amber-400/30">
           MANAGER APPROVAL
         </span>
       );
@@ -1855,7 +1855,7 @@ export const JobRequestDetail: React.FC = () => {
     }
     if (status === 'on_hold') {
       return (
-        <span className="bg-amber-500 text-white font-black uppercase text-xs px-4 py-2 rounded-xl tracking-wider shadow-sm flex items-center gap-1.5">
+        <span className="bg-orange-500 text-white font-black uppercase text-xs px-4 py-2 rounded-xl tracking-wider shadow-sm flex items-center gap-1.5">
           <Clock className="w-3.5 h-3.5" /> PENDING / ON HOLD
         </span>
       );

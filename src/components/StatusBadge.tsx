@@ -27,9 +27,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, stepName, isIn
           };
         }
         return {
-          bg: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/40 dark:text-amber-300',
-          icon: <Clock className="w-3.5 h-3.5 mr-1" />,
-          label: stepName || 'Manager Review',
+          bg: 'bg-amber-400 text-amber-950 border-amber-500/70 font-extrabold shadow-xs',
+          icon: <Clock className="w-3.5 h-3.5 mr-1 text-amber-950" />,
+          label: 'Manager Approval',
         };
       case 'staff_processing':
         return {

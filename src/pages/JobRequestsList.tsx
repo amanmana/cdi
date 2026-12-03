@@ -810,10 +810,10 @@ export const JobRequestsList: React.FC = () => {
         }
       }
 
-      return <span className="inline-flex items-center justify-center whitespace-nowrap bg-blue-600 text-white font-extrabold uppercase rounded-full px-4 py-1.5 text-[10px] tracking-wider shadow-sm">MANAGER APPROVAL</span>;
+      return <span className="inline-flex items-center justify-center whitespace-nowrap bg-amber-400 text-amber-950 border border-amber-500/60 font-black uppercase rounded-full px-4 py-1.5 text-[10px] tracking-wider shadow-sm shadow-amber-400/25">MANAGER APPROVAL</span>;
     }
     if (status === 'on_hold') {
-      return <span className="inline-flex items-center justify-center whitespace-nowrap bg-amber-500 text-white font-extrabold uppercase rounded-full px-4 py-1.5 text-[10px] tracking-wider shadow-sm">PENDING / ON HOLD</span>;
+      return <span className="inline-flex items-center justify-center whitespace-nowrap bg-orange-500 text-white font-extrabold uppercase rounded-full px-4 py-1.5 text-[10px] tracking-wider shadow-sm">PENDING / ON HOLD</span>;
     }
     if (status === 'cancelled') {
       return <span className="inline-flex items-center justify-center whitespace-nowrap bg-slate-700 text-white font-extrabold uppercase rounded-full px-4 py-1.5 text-[10px] tracking-wider shadow-sm">CANCELLED</span>;
@@ -1035,16 +1035,28 @@ export const JobRequestsList: React.FC = () => {
       })()}
 
       {urlStatus && (
-        <div className="bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs font-bold">
+        <div className={`rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs font-bold border ${
+          urlStatus === 'manager_approval' || urlStatus === 'pending'
+            ? 'bg-amber-50 border-amber-300 text-amber-950'
+            : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+        }`}>
           <span className="flex items-center gap-2">
             <span>Filtered by Status:</span>
-            <span className="bg-indigo-600 text-white font-extrabold px-2.5 py-0.5 rounded-lg uppercase tracking-wider text-[10px]">
-              {urlStatus.replace('_', ' ')}
+            <span className={`font-black px-2.5 py-0.5 rounded-lg uppercase tracking-wider text-[10px] ${
+              urlStatus === 'manager_approval' || urlStatus === 'pending'
+                ? 'bg-amber-400 text-amber-950 border border-amber-500/50'
+                : 'bg-indigo-600 text-white'
+            }`}>
+              {urlStatus === 'pending' ? 'MANAGER APPROVAL' : urlStatus.replace('_', ' ')}
             </span>
           </span>
           <Link
             to="/portal/job-requests"
-            className="text-indigo-600 hover:text-indigo-800 font-extrabold flex items-center gap-1 hover:underline"
+            className={`font-extrabold flex items-center gap-1 hover:underline ${
+              urlStatus === 'manager_approval' || urlStatus === 'pending'
+                ? 'text-amber-900 hover:text-amber-950'
+                : 'text-indigo-600 hover:text-indigo-800'
+            }`}
           >
             ✕ Clear Status Filter
           </Link>

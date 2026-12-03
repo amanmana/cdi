@@ -360,21 +360,21 @@ export const Dashboard: React.FC = () => {
             ) : (
               <Link
                 to="/portal/job-requests?status=manager_approval"
-                className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white/90 shadow-md shadow-blue-200/40 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between group cursor-pointer"
+                className="bg-gradient-to-br from-amber-50/95 via-yellow-50/90 to-white backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-amber-300/80 shadow-md shadow-amber-200/50 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between group cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-1 mb-3">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 group-hover:text-blue-800 transition-colors">
-                    Pending Review
+                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-900 group-hover:text-amber-950 transition-colors">
+                    Manager Approval
                   </span>
-                  <div className="w-7 h-7 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                  <div className="w-7 h-7 rounded-xl bg-amber-400 text-amber-950 flex items-center justify-center shrink-0 shadow-xs group-hover:scale-110 transition-transform">
                     <Clock className="w-3.5 h-3.5" />
                   </div>
                 </div>
                 <div className="space-y-0.5">
-                  <div className="text-2xl sm:text-3xl font-black text-blue-600 tracking-tight">
+                  <div className="text-2xl sm:text-3xl font-black text-amber-950 tracking-tight">
                     {stats.pendingApprovals}
                   </div>
-                  <div className="text-[10px] font-bold text-blue-500/80">Needs review</div>
+                  <div className="text-[10px] font-extrabold text-amber-800/90">Action needed</div>
                 </div>
               </Link>
             )}
@@ -403,21 +403,21 @@ export const Dashboard: React.FC = () => {
             {/* 4. On Hold */}
             <Link
               to="/portal/job-requests?status=on_hold"
-              className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white/90 shadow-md shadow-amber-200/40 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between group cursor-pointer"
+              className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white/90 shadow-md shadow-orange-200/40 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between group cursor-pointer"
             >
               <div className="flex items-center justify-between gap-1 mb-3">
-                <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 group-hover:text-amber-800 transition-colors">
+                <span className="text-[10px] font-black uppercase tracking-wider text-orange-600 group-hover:text-orange-800 transition-colors">
                   On Hold
                 </span>
-                <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <div className="w-7 h-7 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
                   <PauseCircle className="w-3.5 h-3.5" />
                 </div>
               </div>
               <div className="space-y-0.5">
-                <div className="text-2xl sm:text-3xl font-black text-amber-600 tracking-tight">
+                <div className="text-2xl sm:text-3xl font-black text-orange-600 tracking-tight">
                   {stats.onHold || 0}
                 </div>
-                <div className="text-[10px] font-bold text-amber-600/80">Paused work</div>
+                <div className="text-[10px] font-bold text-orange-600/80">Paused work</div>
               </div>
             </Link>
 
