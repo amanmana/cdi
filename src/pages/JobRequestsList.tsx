@@ -1038,6 +1038,12 @@ export const JobRequestsList: React.FC = () => {
         <div className={`rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs font-bold border ${
           urlStatus === 'manager_approval' || urlStatus === 'pending'
             ? 'bg-amber-50 border-amber-300 text-amber-950'
+            : urlStatus === 'staff_processing'
+            ? 'bg-purple-50 border-purple-200 text-purple-900'
+            : urlStatus === 'completed'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+            : urlStatus === 'on_hold'
+            ? 'bg-orange-50 border-orange-200 text-orange-900'
             : 'bg-indigo-50 border-indigo-200 text-indigo-900'
         }`}>
           <span className="flex items-center gap-2">
@@ -1045,6 +1051,12 @@ export const JobRequestsList: React.FC = () => {
             <span className={`font-black px-2.5 py-0.5 rounded-lg uppercase tracking-wider text-[10px] ${
               urlStatus === 'manager_approval' || urlStatus === 'pending'
                 ? 'bg-amber-400 text-amber-950 border border-amber-500/50'
+                : urlStatus === 'staff_processing'
+                ? 'bg-purple-600 text-white'
+                : urlStatus === 'completed'
+                ? 'bg-emerald-500 text-white'
+                : urlStatus === 'on_hold'
+                ? 'bg-orange-500 text-white'
                 : 'bg-indigo-600 text-white'
             }`}>
               {urlStatus === 'pending' ? 'MANAGER APPROVAL' : urlStatus.replace('_', ' ')}
@@ -1055,6 +1067,12 @@ export const JobRequestsList: React.FC = () => {
             className={`font-extrabold flex items-center gap-1 hover:underline ${
               urlStatus === 'manager_approval' || urlStatus === 'pending'
                 ? 'text-amber-900 hover:text-amber-950'
+                : urlStatus === 'staff_processing'
+                ? 'text-purple-700 hover:text-purple-900'
+                : urlStatus === 'completed'
+                ? 'text-emerald-700 hover:text-emerald-900'
+                : urlStatus === 'on_hold'
+                ? 'text-orange-700 hover:text-orange-900'
                 : 'text-indigo-600 hover:text-indigo-800'
             }`}
           >

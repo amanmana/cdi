@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, CheckCircle2, XCircle, UserCheck, Wrench } from 'lucide-react';
+import { Clock, CheckCircle2, XCircle, UserCheck, Wrench, PauseCircle } from 'lucide-react';
 
 interface StatusBadgeProps {
   status: string;
@@ -14,15 +14,15 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, stepName, isIn
       case 'pending':
         if (isInterUnit) {
           return {
-            bg: 'bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-900/40 dark:text-teal-300',
-            icon: <Clock className="w-3.5 h-3.5 mr-1" />,
+            bg: 'bg-teal-600 text-white border-teal-700/60 font-extrabold shadow-xs',
+            icon: <Clock className="w-3.5 h-3.5 mr-1 text-white" />,
             label: 'Head Unit Approval',
           };
         }
         if (stepName?.includes('Unit Head') || stepName?.includes('Head Unit')) {
           return {
-            bg: 'bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-900/40 dark:text-teal-300',
-            icon: <Clock className="w-3.5 h-3.5 mr-1" />,
+            bg: 'bg-teal-600 text-white border-teal-700/60 font-extrabold shadow-xs',
+            icon: <Clock className="w-3.5 h-3.5 mr-1 text-white" />,
             label: 'Unit Head Review',
           };
         }
@@ -33,20 +33,32 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, stepName, isIn
         };
       case 'staff_processing':
         return {
-          bg: 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/40 dark:text-blue-300',
-          icon: <Wrench className="w-3.5 h-3.5 mr-1 animate-pulse" />,
+          bg: 'bg-purple-600 text-white border-purple-700/60 font-extrabold shadow-xs',
+          icon: <Wrench className="w-3.5 h-3.5 mr-1 text-white" />,
           label: 'Staff Processing',
         };
       case 'completed':
         return {
-          bg: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300',
-          icon: <CheckCircle2 className="w-3.5 h-3.5 mr-1" />,
+          bg: 'bg-emerald-500 text-white border-emerald-600/60 font-extrabold shadow-xs',
+          icon: <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-white" />,
           label: 'Completed',
+        };
+      case 'on_hold':
+        return {
+          bg: 'bg-orange-500 text-white border-orange-600/60 font-extrabold shadow-xs',
+          icon: <PauseCircle className="w-3.5 h-3.5 mr-1 text-white" />,
+          label: 'On Hold',
+        };
+      case 'cancelled':
+        return {
+          bg: 'bg-slate-700 text-white border-slate-800/60 font-extrabold shadow-xs',
+          icon: <XCircle className="w-3.5 h-3.5 mr-1 text-white" />,
+          label: 'Cancelled',
         };
       case 'rejected':
         return {
-          bg: 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-900/40 dark:text-rose-300',
-          icon: <XCircle className="w-3.5 h-3.5 mr-1" />,
+          bg: 'bg-rose-500 text-white border-rose-600/60 font-extrabold shadow-xs',
+          icon: <XCircle className="w-3.5 h-3.5 mr-1 text-white" />,
           label: 'Rejected',
         };
       default:
@@ -61,7 +73,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, stepName, isIn
   const config = getBadgeConfig();
 
   return (
-    <span className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-semibold border ${config.bg}`}>
+    <span className={`inline-flex items-center whitespace-nowrap px-3 py-1 rounded-full text-xs font-extrabold border ${config.bg}`}>
       {config.icon}
       {config.label}
     </span>
