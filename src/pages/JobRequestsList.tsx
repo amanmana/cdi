@@ -643,7 +643,6 @@ export const JobRequestsList: React.FC = () => {
         setIsCreateModalOpen(false);
         fetchRequests();
         fetchPresets();
-        alert(`Internal job created successfully! (Ticket: ${data.ticket_no})`);
       } else {
         alert(data.error || 'Failed to create internal job.');
       }
