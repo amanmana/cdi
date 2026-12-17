@@ -159,6 +159,22 @@ CREATE TABLE IF NOT EXISTS workflow_logs (
   FOREIGN KEY (job_request_id) REFERENCES job_requests(id) ON DELETE CASCADE
 );
 
+-- Project Reference Attachments (Cloudflare R2 metadata + External Share Links)
+CREATE TABLE IF NOT EXISTS job_attachments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_request_id INTEGER NOT NULL,
+  r2_key TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  file_type TEXT NOT NULL,          -- 'image' | 'document' | 'link'
+  mime_type TEXT NOT NULL,
+  file_size INTEGER NOT NULL,
+  external_url TEXT,
+  uploaded_by_user_id INTEGER,
+  uploaded_by_name TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (job_request_id) REFERENCES job_requests(id) ON DELETE CASCADE
+);
+
 -- System Settings Table
 CREATE TABLE IF NOT EXISTS system_settings (
   key TEXT PRIMARY KEY,

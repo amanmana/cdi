@@ -852,8 +852,8 @@ export const UnitWorkspacePage: React.FC<{ defaultTab?: string }> = ({ defaultTa
     const day = String(date.getDate()).padStart(2, '0');
     const dateStr = `${year}-${month}-${day}`;
     return filteredJobs.filter((job) => {
-      const start = job.start_date ? String(job.start_date).trim().slice(0, 10) : '';
-      return Boolean(start) && start === dateStr;
+      const deadline = job.deadline ? String(job.deadline).trim().slice(0, 10) : '';
+      return Boolean(deadline) && deadline === dateStr;
     });
   };
 
@@ -2094,7 +2094,7 @@ export const UnitWorkspacePage: React.FC<{ defaultTab?: string }> = ({ defaultTa
                   {calendarDate.toLocaleString('default', { month: 'long', year: 'numeric' })}
                 </h2>
                 <p className="text-xs text-slate-500 font-medium">
-                  Scheduled task start dates for {currentUnit} Unit
+                  Scheduled task deadlines for {currentUnit} Unit
                 </p>
               </div>
             </div>
@@ -2184,7 +2184,7 @@ export const UnitWorkspacePage: React.FC<{ defaultTab?: string }> = ({ defaultTa
                               ? 'bg-emerald-100 text-emerald-900 border-l-2 border-l-emerald-600 hover:bg-emerald-200'
                               : 'bg-rose-100 text-rose-900 border-l-2 border-l-rose-600 hover:bg-rose-200'
                           }`}
-                          title={`${j.ticket_no}: ${j.title}`}
+                          title={`${j.ticket_no}: ${j.title}${j.deadline ? ` (Deadline: ${String(j.deadline).slice(0, 10)})` : ''}`}
                         >
                           {isDone ? '🟢 ' : '🔴 '}
                           {j.title}

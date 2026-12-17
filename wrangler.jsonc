@@ -22,5 +22,21 @@
 			"bucket_name": "cdi-media",
 			"binding": "R2"
 		}
+	],
+	"ai": {
+		"binding": "AI"
+	},
+	"vars": {
+		"EMAIL_FROM": "CCI Request Portal <noreply@ccirequest.com>"
+	},
+	"routes": [
+		{
+			"pattern": "ccirequest.com",
+			"custom_domain": true
+		},
+		{
+			"pattern": "www.ccirequest.com",
+			"custom_domain": true
+		}
 	]
 }

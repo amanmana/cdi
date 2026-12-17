@@ -315,6 +315,16 @@ export const PublicHome: React.FC = () => {
       }
     }
 
+    if (!clientName.trim() || !clientEmail.trim()) {
+      setError('Please enter your full name and official @mimos.my email address.');
+      return;
+    }
+
+    if (!/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim())) {
+      setError('Only official @mimos.my email addresses are permitted to submit a job request.');
+      return;
+    }
+
     if (!deadline) {
       setError('Please specify a target completion deadline.');
       return;
@@ -666,19 +676,31 @@ export const PublicHome: React.FC = () => {
                   </div>
 
                   <div className="form-control">
-                    <label className="label pt-0 pb-1.5">
+                    <label className="label pt-0 pb-1.5 flex items-center justify-between">
                       <span className="label-text font-bold text-slate-700 text-xs uppercase tracking-wider">
                         Email Address <span className="text-rose-500">*</span>
+                      </span>
+                      <span className="text-[10px] font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
+                        @mimos.my only
                       </span>
                     </label>
                     <input
                       type="email"
                       required
-                      placeholder="e.g. client@organization.com"
+                      placeholder="e.g. name@mimos.my"
                       value={clientEmail}
                       onChange={(e) => setClientEmail(e.target.value)}
-                      className="input input-bordered w-full h-12 bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 transition-all rounded-xl text-sm font-medium text-slate-800"
+                      className={`input input-bordered w-full h-12 bg-slate-50 focus:bg-white transition-all rounded-xl text-sm font-medium text-slate-800 ${
+                        clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim())
+                          ? 'border-rose-400 focus:border-rose-500'
+                          : 'border-slate-200 focus:border-blue-600'
+                      }`}
                     />
+                    {clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim()) && (
+                      <span className="text-[11px] font-semibold text-rose-600 mt-1">
+                        Please use your official @mimos.my email address.
+                      </span>
+                    )}
                   </div>
                 </div>
 

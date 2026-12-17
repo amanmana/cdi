@@ -7,6 +7,9 @@ type Env = {
   Bindings: {
     DB: D1Database;
     R2: R2Bucket;
+    RESEND_API_KEY?: string;
+    EMAIL_FROM?: string;
+    EMAIL_REPLY_TO?: string;
   };
   Variables: {
     user: AuthUser;
@@ -18,7 +21,7 @@ const auth = new Hono<Env>();
 auth.post('/login', async (c) => {
   const { email, password, turnstileToken } = await c.req.json();
   if (!email || !password) {
-    return c.json({ error: 'Sila isi e-mel dan kata laluan.' }, 400);
+    return c.json({ error: 'Please enter both email and password.' }, 400);
   }
 
   // Verify Turnstile Security
@@ -73,7 +76,7 @@ auth.post('/login', async (c) => {
 
   const isValid = await verifyPassword(password, user.password_hash);
   if (!isValid) {
-    return c.json({ error: 'E-mel atau kata laluan tidak sah.' }, 401);
+    return c.json({ error: 'Invalid email or password.' }, 401);
   }
 
   const today = new Date().toISOString().split('T')[0];
@@ -698,11 +701,13 @@ auth.post('/forgot-password', async (c) => {
     </html>
   `;
 
-  // Dispatch Email via Gmail SMTP (creativeuxdmim@gmail.com)
+  // Dispatch Email via configured provider (Resend or Gmail fallback)
   const emailSent = await sendGmail({
     to: user.email,
     subject: 'Password Reset Request — Corporate Communication & Identity Portal',
     html: emailHtml,
+    env: c.env,
+    bypassNotificationSwitch: true,
   });
 
   return c.json({

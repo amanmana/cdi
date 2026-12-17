@@ -27,7 +27,16 @@ import {
   RefreshCw,
   Palette,
   Eye,
+  HardDrive,
+  Share2,
+  Send,
+  Copy,
+  ExternalLink,
+  Webhook,
+  Code2,
 } from 'lucide-react';
+import { StorageManagerPanel } from '../components/StorageManagerPanel';
+import { DEFAULT_MIHUB_FORM_URL, MIHUB_POWER_AUTOMATE_JSON_SCHEMA } from '../utils/mihubMapper';
 
 export const SettingsPage: React.FC = () => {
   const { token } = useAuth();
@@ -74,6 +83,18 @@ export const SettingsPage: React.FC = () => {
   const [clearing, setClearing] = useState(false);
   const [clearSuccess, setClearSuccess] = useState<string | null>(null);
 
+  // MI-HUB SharePoint Power Automate Integration settings
+  const [mihubEnabled, setMihubEnabled] = useState(false);
+  const [mihubMode, setMihubMode] = useState<'webhook' | 'email'>('webhook');
+  const [mihubWebhookUrl, setMihubWebhookUrl] = useState('');
+  const [mihubWebhookSecret, setMihubWebhookSecret] = useState('');
+  const [mihubSyncEmail, setMihubSyncEmail] = useState('');
+  const [mihubFormUrl, setMihubFormUrl] = useState(DEFAULT_MIHUB_FORM_URL);
+  const [testingMiHub, setTestingMiHub] = useState(false);
+  const [mihubTestResult, setMihubTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [copiedSchema, setCopiedSchema] = useState(false);
+  const [copiedExpr, setCopiedExpr] = useState(false);
+
   useEffect(() => {
     fetch('/api/admin/settings', { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => res.json())
@@ -107,6 +128,16 @@ export const SettingsPage: React.FC = () => {
             }
           } catch {}
         }
+        if (data.mihub_sync_enabled !== undefined) {
+          setMihubEnabled(data.mihub_sync_enabled === 'true' || data.mihub_sync_enabled === '1' || data.mihub_sync_enabled === 'on');
+        }
+        if (data.mihub_sync_mode === 'email' || data.mihub_sync_mode === 'webhook') {
+          setMihubMode(data.mihub_sync_mode);
+        }
+        if (data.mihub_webhook_url !== undefined) setMihubWebhookUrl(data.mihub_webhook_url);
+        if (data.mihub_webhook_secret !== undefined) setMihubWebhookSecret(data.mihub_webhook_secret);
+        if (data.mihub_sync_email !== undefined) setMihubSyncEmail(data.mihub_sync_email);
+        if (data.mihub_form_url) setMihubFormUrl(data.mihub_form_url);
       });
 
     // Fetch all active units
@@ -142,6 +173,12 @@ export const SettingsPage: React.FC = () => {
         kanban_enabled_units: JSON.stringify(enabledKanbanUnits),
         dashboard_banner_type: bannerType,
         dashboard_banner_image_url: bannerImageUrl,
+        mihub_sync_enabled: mihubEnabled ? 'true' : 'false',
+        mihub_sync_mode: mihubMode,
+        mihub_webhook_url: mihubWebhookUrl.trim(),
+        mihub_webhook_secret: mihubWebhookSecret.trim(),
+        mihub_sync_email: mihubSyncEmail.trim(),
+        mihub_form_url: mihubFormUrl.trim() || DEFAULT_MIHUB_FORM_URL,
       }),
     });
     try {
@@ -261,6 +298,41 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const handleSendMiHubTest = async () => {
+    setTestingMiHub(true);
+    setMihubTestResult(null);
+    try {
+      // Save latest MI-HUB fields first so test uses current inputs
+      await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          mihub_sync_enabled: mihubEnabled ? 'true' : 'false',
+          mihub_sync_mode: mihubMode,
+          mihub_webhook_url: mihubWebhookUrl.trim(),
+          mihub_webhook_secret: mihubWebhookSecret.trim(),
+          mihub_sync_email: mihubSyncEmail.trim(),
+          mihub_form_url: mihubFormUrl.trim() || DEFAULT_MIHUB_FORM_URL,
+        }),
+      });
+
+      const res = await fetch('/api/admin/mihub-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setMihubTestResult({ ok: true, message: data.message || 'Test payload sent successfully!' });
+      } else {
+        setMihubTestResult({ ok: false, message: data.error || `Test failed (HTTP ${res.status}).` });
+      }
+    } catch (err: any) {
+      setMihubTestResult({ ok: false, message: err?.message || 'Network error while testing MI-HUB sync.' });
+    } finally {
+      setTestingMiHub(false);
+    }
+  };
+
   const isPhraseValid = confirmPhrase.trim().toLowerCase() === 'clear data';
 
   const tabs = [
@@ -296,6 +368,20 @@ export const SettingsPage: React.FC = () => {
       icon: FolderKanban,
       badge: `${enabledKanbanUnits.length} Unit`,
       badgeColor: 'bg-indigo-100 text-indigo-700',
+    },
+    {
+      id: 'mihub',
+      label: 'MI-HUB Sync',
+      icon: Share2,
+      badge: mihubEnabled ? (mihubMode === 'webhook' ? 'Webhook' : 'Email') : 'OFF',
+      badgeColor: mihubEnabled ? 'bg-teal-100 text-teal-800 font-bold' : 'bg-slate-100 text-slate-500',
+    },
+    {
+      id: 'storage',
+      label: 'R2 Storage',
+      icon: HardDrive,
+      badge: '10 GB Free',
+      badgeColor: 'bg-emerald-100 text-emerald-700 font-bold',
     },
     {
       id: 'database',
@@ -1038,7 +1124,317 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Tab #5: Database Maintenance */}
+      {/* Tab: MI-HUB SharePoint Power Automate Integration */}
+      {activeTab === 'mihub' && (
+        <div className="space-y-6">
+          <div className="bg-white rounded-3xl border border-slate-100 shadow-xl shadow-slate-200/50 p-6 md:p-8 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
+                  <Share2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+                    <span>MI-HUB SharePoint Sync (Power Automate)</span>
+                    <span className="text-[10px] font-black uppercase tracking-wider bg-teal-100 text-teal-800 px-2 py-0.5 rounded-md">
+                      Corporate Event
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Allow Corporate Event staff & unit heads to send reviewed event requests directly to MIMOS MI-HUB SharePoint List with 1 click.
+                  </p>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 cursor-pointer bg-slate-50 px-4 py-2.5 rounded-2xl border border-slate-200 shrink-0">
+                <input
+                  type="checkbox"
+                  className="toggle toggle-success toggle-sm"
+                  checked={mihubEnabled}
+                  onChange={(e) => setMihubEnabled(e.target.checked)}
+                />
+                <span className="text-xs font-extrabold text-slate-800">
+                  {mihubEnabled ? 'Integration Active' : 'Disabled'}
+                </span>
+              </label>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {/* Transport Mode Selector */}
+              <div>
+                <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">
+                  Power Automate Connection Mode
+                </label>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setMihubMode('webhook')}
+                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
+                      mihubMode === 'webhook'
+                        ? 'bg-teal-50/80 border-teal-500 ring-2 ring-teal-500/20'
+                        : 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        mihubMode === 'webhook' ? 'bg-teal-600 text-white' : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <Webhook className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                        <span>Mode 1: HTTP Webhook</span>
+                        <span className="text-[9px] font-extrabold bg-teal-100 text-teal-800 px-1.5 py-0.5 rounded">
+                          Instant ~2s
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 font-medium mt-1 leading-relaxed">
+                        Direct JSON POST to Power Automate <em>"When an HTTP request is received"</em> trigger. Requires Power Automate Premium license.
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setMihubMode('email')}
+                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
+                      mihubMode === 'email'
+                        ? 'bg-teal-50/80 border-teal-500 ring-2 ring-teal-500/20'
+                        : 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        mihubMode === 'email' ? 'bg-teal-600 text-white' : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                        <span>Mode 2: M365 Email Trigger</span>
+                        <span className="text-[9px] font-extrabold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
+                          Free Standard M365
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 font-medium mt-1 leading-relaxed">
+                        Sends structured JSON email <code>[MIHUB-SYNC]</code> to a MIMOS mailbox. Power Automate Standard (free) reads &amp; creates the SharePoint item.
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Conditional Fields by Mode */}
+              {mihubMode === 'webhook' ? (
+                <div className="grid grid-cols-1 gap-4 p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80">
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                      Power Automate HTTP POST URL <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://prod-xx.southeastasia.logic.azure.com:443/workflows/..."
+                      value={mihubWebhookUrl}
+                      onChange={(e) => setMihubWebhookUrl(e.target.value)}
+                      className="input input-bordered w-full h-11 bg-white border-slate-200 rounded-xl text-xs font-mono focus:border-teal-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                      Shared Secret Header (Optional — sent as <code className="lowercase font-mono">X-CCI-Secret</code>)
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="Optional secret key to verify requests inside Power Automate..."
+                      value={mihubWebhookSecret}
+                      onChange={(e) => setMihubWebhookSecret(e.target.value)}
+                      className="input input-bordered w-full h-11 bg-white border-slate-200 rounded-xl text-xs font-mono focus:border-teal-600"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80">
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                    MIMOS Recipient Email (Power Automate Mailbox) <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="e.g., corporate.event@mimos.my or unithead@mimos.my"
+                    value={mihubSyncEmail}
+                    onChange={(e) => setMihubSyncEmail(e.target.value)}
+                    className="input input-bordered w-full h-11 bg-white border-slate-200 rounded-xl text-xs font-semibold focus:border-teal-600"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1.5">
+                    Create a Power Automate flow under this mailbox with trigger <strong>"When a new email arrives (V3)"</strong> filtered by Subject containing <code>[MIHUB-SYNC]</code>.
+                  </p>
+                </div>
+              )}
+
+              {/* MI-HUB SharePoint Reference URL */}
+              <div>
+                <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
+                  MI-HUB SharePoint Form URL (Quick Reference Link)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={mihubFormUrl}
+                    onChange={(e) => setMihubFormUrl(e.target.value)}
+                    className="input input-bordered flex-1 h-11 bg-slate-50 border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:border-teal-600"
+                  />
+                  <a
+                    href={mihubFormUrl || DEFAULT_MIHUB_FORM_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-outline border-slate-200 text-slate-600 hover:bg-slate-100 rounded-xl h-11 px-4 text-xs font-bold gap-1.5 normal-case"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Open
+                  </a>
+                </div>
+              </div>
+
+              {mihubTestResult && (
+                <div
+                  className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+                    mihubTestResult.ok
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                >
+                  {mihubTestResult.ok ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  )}
+                  <span>{mihubTestResult.message}</span>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleSendMiHubTest}
+                  disabled={testingMiHub || !mihubEnabled}
+                  className="btn btn-outline border-teal-300 text-teal-700 hover:bg-teal-50 hover:border-teal-400 rounded-xl h-11 px-5 text-xs font-extrabold gap-2 normal-case disabled:opacity-50"
+                >
+                  {testingMiHub ? (
+                    <>
+                      <span className="loading loading-spinner loading-xs"></span>
+                      <span>Sending Test...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>Save &amp; Send Test Payload</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="submit"
+                  className="btn btn-primary bg-teal-600 hover:bg-teal-700 border-teal-600 text-white font-bold rounded-xl h-11 px-6 shadow-md shadow-teal-500/20 gap-2 normal-case text-xs"
+                >
+                  <Save className="w-4 h-4" /> Save MI-HUB Settings
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Built-in Power Automate Setup Guide + 1-Click Copy JSON Schema */}
+          <div className="bg-white rounded-3xl border border-slate-100 shadow-lg shadow-slate-200/40 p-6 md:p-8 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <Code2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900">
+                    Power Automate Flow Setup Guide (19 MI-HUB Fields)
+                  </h4>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    Copy this JSON Schema directly into Power Automate &rarr; <strong>Parse JSON</strong> (or HTTP Trigger Request Body Schema).
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(JSON.stringify(MIHUB_POWER_AUTOMATE_JSON_SCHEMA, null, 2));
+                  setCopiedSchema(true);
+                  setTimeout(() => setCopiedSchema(false), 2500);
+                }}
+                className="btn btn-sm bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl font-extrabold text-xs gap-1.5 normal-case"
+              >
+                {copiedSchema ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedSchema ? 'Schema Copied!' : 'Copy JSON Schema'}</span>
+              </button>
+            </div>
+
+            <ol className="list-decimal list-inside space-y-2 text-xs text-slate-700 font-medium leading-relaxed">
+              {mihubMode === 'webhook' ? (
+                <>
+                  <li>
+                    Go to <strong>make.powerautomate.com</strong> &rarr; <strong>Create</strong> &rarr; <strong>Automated / Instant cloud flow</strong> &rarr; select trigger <strong>When an HTTP request is received</strong>.
+                  </li>
+                  <li>
+                    Click <strong>Copy JSON Schema</strong> above and paste it into the trigger&apos;s <em>Request Body JSON Schema</em> box.
+                  </li>
+                  <li>
+                    Add action <strong>SharePoint &rarr; Create item</strong>, select Site Address <code>MI-HUB</code> and your Event Request List, then map the 19 dynamic fields (<code>event_title</code>, <code>description</code>, <code>venue</code>, <code>start_datetime</code>, <code>end_datetime</code>, <code>event_category</code>, <code>requestor_email</code>, <code>pic_email</code>, <code>expected_attendance</code>, <code>photographer</code>, <code>emcee</code>, <code>social_media_coverage</code>, <code>press_media_release</code>, <code>artwork</code>, <code>equipment_logistics</code>, <code>additional_remarks</code>, <code>slt_mexco_approved</code>).
+                  </li>
+                  <li>
+                    Save the flow, copy the generated <strong>HTTP POST URL</strong>, paste it above, enable the toggle, and click <strong>Save &amp; Send Test Payload</strong>!
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    Go to <strong>make.powerautomate.com</strong> &rarr; <strong>Create</strong> &rarr; <strong>Automated cloud flow</strong> &rarr; select trigger <strong>Office 365 Outlook &rarr; When a new email arrives (V3)</strong>.
+                  </li>
+                  <li>
+                    Set <strong>Subject Filter</strong> to <code>[MIHUB-SYNC]</code> (so only sync emails trigger the flow).
+                  </li>
+                  <li>
+                    Add action <strong>Data Operation &rarr; Parse JSON</strong>:
+                    <div className="mt-1.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                      <code className="text-[10px] font-mono text-indigo-800 break-all">
+                        {"trim(first(split(last(split(outputs('Html_to_text')?['body'], '---MIHUB-JSON-START---')), '---MIHUB-JSON-END---')))"}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(
+                            "trim(first(split(last(split(outputs('Html_to_text')?['body'], '---MIHUB-JSON-START---')), '---MIHUB-JSON-END---')))"
+                          );
+                          setCopiedExpr(true);
+                          setTimeout(() => setCopiedExpr(false), 2500);
+                        }}
+                        className="btn btn-xs bg-white border-slate-200 text-slate-700 shrink-0"
+                      >
+                        {copiedExpr ? 'Copied!' : 'Copy Expr'}
+                      </button>
+                    </div>
+                    <span className="text-[11px] text-slate-500 block mt-1">
+                      (Tip: Add <strong>Content Conversion &rarr; Html to text</strong> before Parse JSON, then paste the JSON Schema copied above.)
+                    </span>
+                  </li>
+                  <li>
+                    Add action <strong>SharePoint &rarr; Create item</strong> on site <code>MI-HUB</code> and map the parsed dynamic fields directly to the SharePoint columns!
+                  </li>
+                </>
+              )}
+            </ol>
+          </div>
+        </div>
+      )}
+
+      {/* Tab #5: R2 Storage Manager */}
+      {activeTab === 'storage' && <StorageManagerPanel token={token} />}
+
+      {/* Tab #6: Database Maintenance */}
       {activeTab === 'database' && (
         <div className="bg-white rounded-3xl border border-rose-100 shadow-xl shadow-rose-500/5 p-6 md:p-8 space-y-6">
           <div className="flex items-center gap-3 border-b border-rose-100 pb-4">

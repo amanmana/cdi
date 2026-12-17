@@ -1,6 +1,9 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { ProjectAttachmentsCard } from '../components/ProjectAttachmentsCard';
+import { MiHubSyncCard } from '../components/MiHubSyncCard';
+import { launchCdiConfetti } from '../utils/confetti';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -52,6 +55,7 @@ export const JobRequestDetail: React.FC = () => {
   const [deadline, setDeadline] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [accessError, setAccessError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   // Approval Modal State
@@ -325,11 +329,17 @@ export const JobRequestDetail: React.FC = () => {
   };
 
   const fetchDetail = () => {
+    setAccessError(null);
     fetch(`/api/job-requests/${id}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
-      .then((res) => res.json())
-      .then((resData) => {
+      .then(async (res) => {
+        const resData = await res.json().catch(() => ({}));
+        if (res.status === 403) {
+          setAccessError(resData.error || 'Access Restricted: This ticket belongs to another unit.');
+          setData(null);
+          return;
+        }
         if (resData.request) {
           setData(resData);
           setStartDate(resData.request.start_date || new Date().toISOString().split('T')[0]);
@@ -404,6 +414,26 @@ export const JobRequestDetail: React.FC = () => {
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
         <span className="loading loading-spinner loading-lg text-indigo-600"></span>
         <p className="mt-3 text-xs text-slate-400 font-medium">Loading request details...</p>
+      </div>
+    );
+  }
+
+  if (accessError) {
+    return (
+      <div className="p-10 text-center bg-white rounded-3xl border border-rose-100 shadow-xl max-w-md mx-auto my-12 space-y-4">
+        <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center mx-auto">
+          <AlertCircle className="w-7 h-7" />
+        </div>
+        <div className="space-y-1.5">
+          <h2 className="text-xl font-extrabold text-slate-900">Access Restricted</h2>
+          <p className="text-xs text-slate-500 font-medium leading-relaxed">{accessError}</p>
+        </div>
+        <Link
+          to="/portal/job-requests"
+          className="btn btn-primary bg-indigo-600 hover:bg-indigo-700 border-none text-white rounded-xl btn-sm mt-2 font-bold px-5"
+        >
+          Back to Job Requests
+        </Link>
       </div>
     );
   }
@@ -547,6 +577,7 @@ export const JobRequestDetail: React.FC = () => {
       if (resData.success) {
         setComment('');
         setShowForceCompleteModal(false);
+        launchCdiConfetti('celebrate');
         fetchDetail();
       } else {
         alert(resData.error || 'Gagal menandakan projek sebagai selesai.');
@@ -694,6 +725,7 @@ export const JobRequestDetail: React.FC = () => {
       const resData = await res.json();
       if (resData.success) {
         setShowMarkDoneModal(false);
+        launchCdiConfetti('normal');
         fetchDetail();
       }
     } finally {
@@ -2042,9 +2074,10 @@ export const JobRequestDetail: React.FC = () => {
 
           {/* Unified Main Request Card (Dark Gradient Header + Clean White Body) */}
           <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xl shadow-slate-200/50 overflow-hidden">
-            {/* Top Title & Status Capsule Hero Section (Variasi 1C: Diagonal Deep Violet-Indigo Glow) */}
-            <div className="bg-gradient-to-br from-[#090d16] via-[#111827] to-[#4338ca] p-6 md:p-8 text-white border-b border-indigo-500/30">
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            {/* Top Title & Status Capsule Hero Section (Variasi 1C: Diagonal Deep Violet-Indigo Glow + Subtle Rising Starlight) */}
+            <div className="relative overflow-hidden bg-gradient-to-br from-[#090d16] via-[#111827] to-[#4338ca] p-6 md:p-8 text-white border-b border-indigo-500/30">
+              <div className="hero-rising-stars pointer-events-none absolute inset-0 z-0" aria-hidden="true" />
+              <div className="relative z-10 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-black text-indigo-300 uppercase tracking-wider mb-1">
                     REQUEST #{request.ticket_no}
@@ -2349,7 +2382,6 @@ export const JobRequestDetail: React.FC = () => {
                     isManagerOrAdminUser ||
                     isCollaboratingUnitHead ||
                     isRequestUnitHead ||
-                    Boolean(user?.is_unit_head) ||
                     (isAssignedStaff && !isUserDone)
                   ) && (
                     <button
@@ -2373,7 +2405,8 @@ export const JobRequestDetail: React.FC = () => {
                     user?.role === 'manager' ||
                     user?.is_acting_manager ||
                     (isInterUnitJob && isCollaboratingUnitHead) ||
-                    (user?.role === 'staff' && !isUserDone)
+                    isRequestUnitHead ||
+                    (isAssignedStaff && !isUserDone)
                   ) && (
                     <button
                       type="button"
@@ -2421,7 +2454,11 @@ export const JobRequestDetail: React.FC = () => {
 
               {data.staffDetails && data.staffDetails.length > 0 ? (
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-3.5 sm:gap-4 pt-1">
-                  {data.staffDetails.map((s: any) => {
+                  {[...data.staffDetails]
+                    .sort((a: any, b: any) =>
+                      Number(a.id) === Number(user?.id) ? -1 : Number(b.id) === Number(user?.id) ? 1 : 0
+                    )
+                    .map((s: any, idx: number) => {
                     const tText = staffTasks[s.id];
                     const isSelf = Number(s.id) === Number(user?.id);
                     const isFlipped = Boolean(flippedStaffCards[s.id]);
@@ -2516,7 +2553,7 @@ export const JobRequestDetail: React.FC = () => {
 
                     return (
                       <div
-                        key={s.id}
+                        key={`${request.id}-${s.id}`}
                         role="button"
                         tabIndex={0}
                         aria-pressed={isFlipped}
@@ -2528,21 +2565,41 @@ export const JobRequestDetail: React.FC = () => {
                             toggleStaffCardFlip(s.id);
                           }
                         }}
-                        className="flip-card-scene group h-[200px] min-w-0 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-3xl"
+                        style={{ animationDelay: `${idx * 75}ms` }}
+                        className="flip-card-scene animate-staff-slide-in group h-[200px] min-w-0 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-3xl"
                       >
                         <div className={`flip-card-inner ${isFlipped ? 'is-flipped' : ''}`}>
                           {/* FRONT FACE (Opsyen A: Clean Profile + Interactive Flip Cue) */}
                           <div
-                            className={`flip-card-face rounded-3xl border p-4 flex flex-col justify-between overflow-hidden transition-shadow duration-300 group-hover:shadow-lg ${
+                            style={
+                              isSelf
+                                ? { background: 'linear-gradient(135deg, #1D4ED8 0%, #4338CA 52%, #6D28D9 100%)' }
+                                : undefined
+                            }
+                            className={`flip-card-face rounded-3xl p-4 flex flex-col justify-between overflow-hidden transition-shadow duration-300 group-hover:shadow-lg ${
                               isFlipped ? 'pointer-events-none' : ''
-                            } ${theme.cardBg} ${theme.border}`}
+                            } ${
+                              isSelf
+                                ? 'border border-indigo-300/40 shadow-lg shadow-indigo-900/25 animate-self-card-glow'
+                                : `border ${theme.cardBg} ${theme.border}`
+                            }`}
                           >
-                            <div className="min-w-0">
+                            {isSelf && (
+                              <>
+                                <div className="pointer-events-none absolute -right-8 -bottom-10 w-28 h-28 rounded-3xl rotate-12 bg-white/10" />
+                                <div className="pointer-events-none absolute -left-6 -top-10 w-24 h-24 rounded-full bg-indigo-300/15 blur-xl" />
+                              </>
+                            )}
+                            <div className="relative z-10 min-w-0">
                               {/* Top Row: Avatar on Left + Status Badge on Right */}
                               <div className="flex items-center justify-between gap-1.5 flex-wrap">
                                 <div className="relative shrink-0">
                                   <div
-                                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full font-black text-sm flex items-center justify-center overflow-hidden shrink-0 shadow-2xs transition-transform duration-300 group-hover:scale-105 ${theme.avatarBg}`}
+                                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full font-black text-sm flex items-center justify-center overflow-hidden shrink-0 shadow-2xs transition-transform duration-300 group-hover:scale-105 ${
+                                      isSelf
+                                        ? 'bg-white/15 backdrop-blur-md text-white ring-2 ring-white/35'
+                                        : theme.avatarBg
+                                    }`}
                                   >
                                     {s.avatar_url ? (
                                       <img src={s.avatar_url} alt={s.name} className="w-full h-full object-cover" />
@@ -2559,13 +2616,25 @@ export const JobRequestDetail: React.FC = () => {
 
                                 {/* Status Badge in Top Right */}
                                 {s.is_done ? (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-emerald-600 bg-emerald-600 text-white text-[9.5px] font-black uppercase tracking-wider shadow-2xs shrink-0 whitespace-nowrap">
-                                    <CheckCircle2 className="w-2.5 h-2.5 text-white shrink-0" />
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[9.5px] font-black uppercase tracking-wider shadow-2xs shrink-0 whitespace-nowrap ${
+                                      isSelf
+                                        ? 'border-emerald-300 bg-emerald-400 text-emerald-950'
+                                        : 'border-emerald-600 bg-emerald-600 text-white'
+                                    }`}
+                                  >
+                                    <CheckCircle2 className={`w-2.5 h-2.5 shrink-0 ${isSelf ? 'text-emerald-950' : 'text-white'}`} />
                                     DONE
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-amber-300/90 bg-amber-100 text-amber-900 text-[9.5px] font-extrabold uppercase tracking-wider shadow-2xs shrink-0 whitespace-nowrap">
-                                    <Clock className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[9.5px] font-extrabold uppercase tracking-wider shadow-2xs shrink-0 whitespace-nowrap ${
+                                      isSelf
+                                        ? 'border-amber-200/80 bg-amber-300/95 text-amber-950 font-black'
+                                        : 'border-amber-300/90 bg-amber-100 text-amber-900'
+                                    }`}
+                                  >
+                                    <Clock className={`w-2.5 h-2.5 shrink-0 ${isSelf ? 'text-amber-900' : 'text-amber-600'}`} />
                                     PENDING
                                   </span>
                                 )}
@@ -2574,29 +2643,49 @@ export const JobRequestDetail: React.FC = () => {
                               {/* Middle: Name & Unit */}
                               <div className="mt-3 space-y-0.5">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <h4 className="text-base font-bold text-blue-600 tracking-tight truncate group-hover:text-blue-700 transition-colors">
+                                  <h4
+                                    className={`text-base font-bold tracking-tight truncate transition-colors ${
+                                      isSelf ? 'text-white group-hover:text-indigo-100' : 'text-blue-600 group-hover:text-blue-700'
+                                    }`}
+                                  >
                                     {s.name}
                                   </h4>
                                   {isSelf && (
-                                    <span className="bg-blue-600 text-white font-extrabold text-[8.5px] uppercase px-1.5 py-0.5 rounded-md tracking-wider shrink-0 shadow-2xs">
+                                    <span className="bg-white text-indigo-800 font-black text-[8.5px] uppercase px-1.5 py-0.5 rounded-md tracking-wider shrink-0 shadow-xs">
                                       YOU
                                     </span>
                                   )}
                                 </div>
 
-                                <p className="text-xs text-slate-500 font-semibold truncate">
+                                <p className={`text-xs font-semibold truncate ${isSelf ? 'text-indigo-100/85' : 'text-slate-500'}`}>
                                   {s.unit ? `${s.unit} Unit` : 'Creative Specialist'}
                                 </p>
                               </div>
                             </div>
 
                             {/* Bottom Interactive Flip Cue (Clean Opsyen A) */}
-                            <div className="mt-auto pt-2.5 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                              <span className={`text-[10px] font-extrabold uppercase tracking-wider truncate ${tText ? theme.frontCueText : 'text-slate-400'}`}>
+                            <div
+                              className={`relative z-10 mt-auto pt-2.5 border-t flex items-center justify-between gap-2 ${
+                                isSelf ? 'border-white/20' : 'border-slate-200/70'
+                              }`}
+                            >
+                              <span
+                                className={`text-[10px] font-extrabold uppercase tracking-wider truncate ${
+                                  isSelf
+                                    ? tText
+                                      ? 'text-indigo-100'
+                                      : 'text-indigo-200/70'
+                                    : tText
+                                    ? theme.frontCueText
+                                    : 'text-slate-400'
+                                }`}
+                              >
                                 {tText ? 'View Assigned Task' : 'No Task Brief'}
                               </span>
                               <span
-                                className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 shadow-2xs transition-all duration-300 group-hover:scale-110 ${theme.frontCueIcon}`}
+                                className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 shadow-2xs transition-all duration-300 group-hover:scale-110 ${
+                                  isSelf ? 'bg-white/15 border-white/25 text-white' : theme.frontCueIcon
+                                }`}
                                 title="Click to flip card"
                               >
                                 <RotateCw className="w-3 h-3 transition-transform duration-500 group-hover:rotate-180" />
@@ -3198,10 +3287,11 @@ export const JobRequestDetail: React.FC = () => {
 
         {/* RIGHT COLUMN (1 Column Wide) matching Reference Image 2 */}
         <div className="space-y-6">
-          {/* Workflow Actions Card (Hidden for Client, Director (unless inter-unit or completed), Rejected requests, and regular staff when completed) */}
+          {/* Workflow Actions Card (Hidden for Client, Rejected requests, Completed projects for non-Admin/Director, and completed staff) */}
           {user?.role !== 'client' &&
             (user?.role !== 'director' || (isInterUnitJob && request.status === 'staff_processing') || request.status === 'completed') &&
             request.status !== 'rejected' &&
+            (request.status !== 'completed' || user?.role === 'admin' || user?.role === 'director') &&
             !(user?.role === 'staff' && !user?.is_unit_head && (
               (data?.staffDetails?.some((s: any) => Number(s.id) === Number(user?.id) && s.is_done) &&
                (!isInterUnitJob || Number(request.additional_data?.handoff?.current_holder_id) !== Number(user?.id))) ||
@@ -3806,7 +3896,7 @@ export const JobRequestDetail: React.FC = () => {
                               disabled={actionLoading}
                               className="btn w-full bg-emerald-600 hover:bg-emerald-700 border-none text-white font-extrabold text-xs rounded-2xl h-12 uppercase tracking-wider shadow-md shadow-emerald-600/20 hover:shadow-lg hover:shadow-emerald-600/30 active:scale-[0.99] transition-all gap-2 flex items-center justify-center"
                             >
-                              <CheckCircle2 className="w-4.5 h-4.5" /> MARK MY PART AS DONE
+                              <CheckCircle2 className="w-4.5 h-4.5" /> {totalStaff === 1 ? 'MARK AS DONE' : 'MARK MY PART AS DONE'}
                             </button>
                           )
                         )}
@@ -4010,8 +4100,8 @@ export const JobRequestDetail: React.FC = () => {
                               </div>
                             )}
 
-                            {/* Single-Unit: Standard MARK PROJECT COMPLETED button */}
-                            {!isMultiUnitJob && !isSelfTask && (
+                            {/* Single-Unit: Standard MARK PROJECT COMPLETED button (hidden when manager/admin is sole assigned staff to avoid duplicate Done button) */}
+                            {!isMultiUnitJob && !isSelfTask && !(totalStaff === 1 && isAssignedStaff && !isUserDone) && (
                               <button
                                 type="button"
                                 onClick={() => handleComplete()}
@@ -4367,11 +4457,11 @@ export const JobRequestDetail: React.FC = () => {
 
           {/* PROJECT TIMELINE Card */}
           <div className="relative overflow-hidden rounded-3xl border border-blue-400/30 shadow-xl shadow-blue-900/10 p-6 space-y-5">
-            {/* Background Graphic */}
+            {/* Background Graphic with Ambient Drift */}
             <img
               src="/images/timeline-bg.jpg"
               alt=""
-              className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
+              className="animate-timeline-bg absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
             />
 
             <div className="relative z-10 flex items-center justify-between border-b border-white/25 pb-3">
@@ -4403,7 +4493,11 @@ export const JobRequestDetail: React.FC = () => {
 
             <div className="relative z-10 space-y-3.5">
               {/* Start Date */}
-              <div className="flex items-center gap-3 bg-white/90 backdrop-blur-md p-3.5 rounded-2xl border border-white/80 shadow-xs">
+              <div
+                key={`timeline-start-${request.id}`}
+                style={{ animationDelay: '140ms' }}
+                className="animate-timeline-up flex items-center gap-3 bg-white/90 backdrop-blur-md p-3.5 rounded-2xl border border-white/80 shadow-xs"
+              >
                 <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                   <Clock className="w-5 h-5" />
                 </div>
@@ -4418,7 +4512,11 @@ export const JobRequestDetail: React.FC = () => {
               </div>
 
               {/* Deadline */}
-              <div className="flex items-center justify-between gap-2 bg-white/90 backdrop-blur-md p-3.5 rounded-2xl border border-rose-100 shadow-xs">
+              <div
+                key={`timeline-deadline-${request.id}`}
+                style={{ animationDelay: '320ms' }}
+                className="animate-timeline-up flex items-center justify-between gap-2 bg-white/90 backdrop-blur-md p-3.5 rounded-2xl border border-rose-100 shadow-xs"
+              >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
                     <AlertCircle className="w-5 h-5" />
@@ -4436,8 +4534,98 @@ export const JobRequestDetail: React.FC = () => {
                 {/* Days Left Dynamic Badge */}
                 {getDaysLeftBadge(request.deadline, request.status)}
               </div>
+
+              {/* Animated Time-Elapsed Progress Bar */}
+              {(() => {
+                if (!request.start_date || !request.deadline) return null;
+                const parseDay = (d: string) => {
+                  const clean = String(d).split('T')[0];
+                  const parts = clean.split('-').map(Number);
+                  if (parts.length === 3 && !parts.some(isNaN)) {
+                    return new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+                  }
+                  const t = new Date(d).getTime();
+                  return isNaN(t) ? null : t;
+                };
+
+                const startMs = parseDay(request.start_date);
+                const endMs = parseDay(request.deadline);
+                if (startMs === null || endMs === null) return null;
+
+                const now = new Date();
+                const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+                const dayMs = 86400000;
+
+                const totalDays = Math.max(1, Math.round((endMs - startMs) / dayMs) + 1);
+                const elapsedDaysRaw = Math.round((todayMs - startMs) / dayMs) + 1;
+
+                let pct = 0;
+                let leftLabel = '';
+                let barColor = 'bg-white';
+
+                if (request.status === 'completed') {
+                  pct = 100;
+                  leftLabel = 'Timeline Completed';
+                  barColor = 'bg-emerald-300';
+                } else if (todayMs < startMs) {
+                  const daysUntil = Math.max(1, Math.round((startMs - todayMs) / dayMs));
+                  pct = 0;
+                  leftLabel = `Starts in ${daysUntil} day${daysUntil > 1 ? 's' : ''}`;
+                  barColor = 'bg-sky-200';
+                } else if (todayMs > endMs) {
+                  const overdueDays = Math.max(1, Math.round((todayMs - endMs) / dayMs));
+                  pct = 100;
+                  leftLabel = `Overdue by ${overdueDays} day${overdueDays > 1 ? 's' : ''}`;
+                  barColor = 'bg-rose-400';
+                } else {
+                  const currentDay = Math.min(totalDays, Math.max(1, elapsedDaysRaw));
+                  pct = Math.min(100, Math.max(5, Math.round((currentDay / totalDays) * 100)));
+                  leftLabel = `Day ${currentDay} of ${totalDays}`;
+                  barColor = pct >= 90 ? 'bg-rose-300' : pct >= 70 ? 'bg-amber-300' : 'bg-white';
+                }
+
+                return (
+                  <div
+                    key={`timeline-bar-${request.id}`}
+                    style={{ animationDelay: '500ms' }}
+                    className="animate-timeline-up bg-slate-950/20 backdrop-blur-md rounded-2xl px-3.5 py-2.5 border border-white/20 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-[10px] font-extrabold text-white/95 tracking-wide">
+                      <span>{leftLabel}</span>
+                      <span>{pct}% elapsed</span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+                      <div
+                        className={`animate-timeline-bar h-full rounded-full ${barColor} shadow-xs`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
+
+          {/* MI-HUB SharePoint Power Automate Sync Card (Corporate Event Requests Only) */}
+          {user?.role !== 'client' && request?.id && (
+            <MiHubSyncCard
+              request={request}
+              staffDetails={data?.staffDetails || []}
+              token={token}
+              user={user}
+              onSynced={fetchDetail}
+            />
+          )}
+
+          {/* PROJECT ATTACHMENTS Card (Internal Only — below PROJECT TIMELINE, above Activity History) */}
+          {user?.role !== 'client' && request?.id && (
+            <ProjectAttachmentsCard
+              jobId={request.id}
+              token={token}
+              user={user}
+              onChanged={fetchDetail}
+            />
+          )}
 
           {/* Activity History Card matching Reference Image 2 */}
           {user?.role !== 'client' && (

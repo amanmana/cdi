@@ -6,6 +6,9 @@ type Env = {
   Bindings: {
     DB: D1Database;
     TURNSTILE_SECRET_KEY: string;
+    RESEND_API_KEY?: string;
+    EMAIL_FROM?: string;
+    EMAIL_REPLY_TO?: string;
   };
 };
 
@@ -156,6 +159,11 @@ publicApi.post('/job-requests', async (c) => {
 
     if (!client_name || !client_email || !title || (!unit && !service_id && !service_name && (!Array.isArray(selected_services) || selected_services.length === 0)) || !deadline) {
       return c.json({ error: 'Please complete all required fields: full name, email, job title, target deadline, and target unit/service.' }, 400);
+    }
+
+    // Enforce official @mimos.my email domain for all client job requests
+    if (!/^[^\s@]+@mimos\.my$/i.test(String(client_email).trim())) {
+      return c.json({ error: 'Only official @mimos.my email addresses are permitted to submit job requests.' }, 400);
     }
 
     // Verify Turnstile
@@ -561,6 +569,7 @@ publicApi.post('/job-requests', async (c) => {
         subject: `[NEW JOB REQUEST] #${ticketNo} - ${title} (${resolvedUnitName})`,
         html: managerEmailHtml,
         db: c.env.DB,
+        env: c.env,
       });
     } catch (e) {
       console.error('Failed to send manager notification email:', e);
@@ -613,6 +622,7 @@ publicApi.post('/job-requests', async (c) => {
         subject: `[CONFIRMATION] Job Request Received #${ticketNo} - ${title}`,
         html: clientEmailHtml,
         db: c.env.DB,
+        env: c.env,
       });
     } catch (e) {
       console.error('Failed to send client confirmation email:', e);

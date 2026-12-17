@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
+import { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import { AuthUser, verifyToken } from '../auth';
 import { WorkflowEngine } from '../services/workflow';
-import { sendGmail } from '../utils/mailer';
+import { sendGmail, MailerEnv } from '../utils/mailer';
+import { getMiHubSettings, isMiHubConfigured, dispatchToMiHub } from '../utils/mihubSync';
 
 async function notifyClientCancellation({
   clientEmail,
@@ -12,6 +14,7 @@ async function notifyClientCancellation({
   managerUnit,
   reason,
   origin,
+  env,
 }: {
   clientEmail: string;
   clientName: string;
@@ -21,6 +24,7 @@ async function notifyClientCancellation({
   managerUnit?: string;
   reason: string;
   origin: string;
+  env?: MailerEnv;
 }) {
   if (!clientEmail) return;
 
@@ -69,6 +73,7 @@ async function notifyClientCancellation({
       to: clientEmail,
       subject: `[CANCELLED] Job Request #${ticketNo} - ${title}`,
       html: emailHtml,
+      env,
     });
   } catch (err) {
     console.error('Failed to dispatch client cancellation email:', err);
@@ -84,6 +89,7 @@ async function notifyClientOnHold({
   managerUnit,
   reason,
   origin,
+  env,
 }: {
   clientEmail: string;
   clientName: string;
@@ -93,6 +99,7 @@ async function notifyClientOnHold({
   managerUnit?: string;
   reason: string;
   origin: string;
+  env?: MailerEnv;
 }) {
   if (!clientEmail) return;
 
@@ -141,6 +148,7 @@ async function notifyClientOnHold({
       to: clientEmail,
       subject: `[ON HOLD] Job Request #${ticketNo} - ${title}`,
       html: emailHtml,
+      env,
     });
   } catch (err) {
     console.error('Failed to dispatch client on-hold email:', err);
@@ -160,6 +168,7 @@ async function notifyStaffAssignment({
   deadline,
   comment,
   origin,
+  env,
 }: {
   staffEmail: string;
   staffName: string;
@@ -173,6 +182,7 @@ async function notifyStaffAssignment({
   deadline?: string;
   comment?: string;
   origin: string;
+  env?: MailerEnv;
 }) {
   if (!staffEmail) return;
 
@@ -230,6 +240,7 @@ async function notifyStaffAssignment({
       to: staffEmail,
       subject: `[NEW ASSIGNMENT] #${ticketNo} - ${title}`,
       html: emailHtml,
+      env,
     });
   } catch (err) {
     console.error('Failed to dispatch staff assignment email:', err);
@@ -239,6 +250,10 @@ async function notifyStaffAssignment({
 type Env = {
   Bindings: {
     DB: D1Database;
+    R2: R2Bucket;
+    RESEND_API_KEY?: string;
+    EMAIL_FROM?: string;
+    EMAIL_REPLY_TO?: string;
   };
   Variables: {
     user: AuthUser;
@@ -934,6 +949,20 @@ const isKanbanUnitName = (u?: string | null, enabledList: string[] = ['Social Me
   }
   return enabledList.some((item) => item && item.toLowerCase().trim() === s);
 };
+
+// GET /api/job-requests/mihub-config-status - Safe MI-HUB integration status for Corporate Event sync UI
+jobRequestsRouter.get('/mihub-config-status', async (c) => {
+  const db = c.env.DB;
+  const settings = await getMiHubSettings(db);
+  const check = isMiHubConfigured(settings);
+  return c.json({
+    enabled: settings.enabled,
+    configured: check.ready,
+    mode: settings.mode,
+    reason: check.reason || null,
+    form_url: settings.formUrl,
+  });
+});
 
 // GET /api/job-requests/kanban-enabled-units - Get list of units that have Kanban enabled (Accessible by all logged-in users)
 jobRequestsRouter.get('/kanban-enabled-units', async (c) => {
@@ -2120,6 +2149,7 @@ jobRequestsRouter.post('/inter-unit', async (c) => {
           deadline: deadline || null,
           comment: `You have been assigned as the originating department specialist for this Inter-Unit collaboration.`,
           origin,
+          env: c.env,
         });
       } catch (emailErr) {
         console.error('Failed to dispatch origin staff notification email:', emailErr);
@@ -2164,14 +2194,203 @@ jobRequestsRouter.get('/:id', async (c) => {
 
   const realId = request.id;
 
-  // Regular staff access check: if request is in manager_approval / unit head review,
-  // regular staff cannot view it unless they are explicitly assigned (e.g. origin staff)
-  if (user && user.role === 'staff' && !user.is_unit_head) {
-    const isAssigned = request.assigned_staff_ids && 
-      request.assigned_staff_ids.split(',').map((id: string) => Number(id.trim())).includes(Number(user.id));
-    
-    if (request.status === 'manager_approval' && !isAssigned) {
-      return c.json({ error: 'Access denied. This request is currently under review and staff has not been assigned yet.' }, 403);
+  // Strict Department & Unit Isolation Check (Admin & Director have global oversight; Managers are scoped to their department's units; Staff/Unit Heads to their own unit(s))
+  if (user && !['admin', 'director', 'client'].includes(user.role)) {
+    const isManagerScope = user.role === 'manager' || Boolean(user.is_acting_manager);
+
+    const isAssigned = Boolean(
+      request.assigned_staff_ids &&
+        request.assigned_staff_ids
+          .split(',')
+          .map((sid: string) => Number(sid.trim()))
+          .includes(Number(user.id))
+    );
+
+    if (!isManagerScope && !user.is_unit_head && request.status === 'manager_approval' && !isAssigned) {
+      return c.json(
+        { error: 'Access denied. This request is currently under review and staff has not been assigned yet.' },
+        403
+      );
+    }
+
+    // Collect all units & departments this user belongs to, heads, or manages
+    const userUnitNames = new Set<string>();
+    const userUnitIds = new Set<number>();
+    const userDeptIds = new Set<number>();
+
+    if (user.unit) userUnitNames.add(String(user.unit).toLowerCase().trim());
+    if ((user as any).acting_manager_unit) {
+      userUnitNames.add(String((user as any).acting_manager_unit).toLowerCase().trim());
+    }
+    if ((user as any).unit_id) userUnitIds.add(Number((user as any).unit_id));
+    if ((user as any).department_id) userDeptIds.add(Number((user as any).department_id));
+
+    let isUnitHeadScope = Boolean(user.is_unit_head);
+
+    try {
+      // Headed units (supports multi-unit heads like Graphic + Web)
+      const { results: headedRows } = await db
+        .prepare('SELECT id, name, department_id FROM units WHERE head_id = ?')
+        .bind(user.id)
+        .all<{ id: number; name: string; department_id: number | null }>();
+      if ((headedRows || []).length > 0) {
+        isUnitHeadScope = true;
+      }
+      (headedRows || []).forEach((u) => {
+        if (u.id) userUnitIds.add(Number(u.id));
+        if (u.name) userUnitNames.add(String(u.name).toLowerCase().trim());
+      });
+
+      // For Department Managers & Acting Managers: include all units under their managed department(s)
+      if (isManagerScope) {
+        const { results: managedDepts } = await db
+          .prepare('SELECT id FROM departments WHERE manager_id = ?')
+          .bind(user.id)
+          .all<{ id: number }>();
+        (managedDepts || []).forEach((d) => {
+          if (d.id) userDeptIds.add(Number(d.id));
+        });
+
+        // Also check active delegations if acting manager
+        if (user.is_acting_manager) {
+          const { results: delegRows } = await db
+            .prepare(`
+              SELECT d.unit_id, m.department_id as mgr_dept_id
+              FROM delegations d
+              LEFT JOIN users m ON d.manager_id = m.id
+              WHERE d.delegate_id = ? AND d.status = 'active'
+            `)
+            .bind(user.id)
+            .all<{ unit_id: number | null; mgr_dept_id: number | null }>();
+          (delegRows || []).forEach((dr) => {
+            if (dr.unit_id) userUnitIds.add(Number(dr.unit_id));
+            if (dr.mgr_dept_id) userDeptIds.add(Number(dr.mgr_dept_id));
+          });
+        }
+
+        if (userDeptIds.size > 0) {
+          const deptList = Array.from(userDeptIds);
+          const { results: deptUnits } = await db
+            .prepare(`SELECT id, name FROM units WHERE department_id IN (${deptList.map(() => '?').join(',')})`)
+            .bind(...deptList)
+            .all<{ id: number; name: string }>();
+          (deptUnits || []).forEach((u) => {
+            if (u.id) userUnitIds.add(Number(u.id));
+            if (u.name) userUnitNames.add(String(u.name).toLowerCase().trim());
+          });
+        }
+      }
+    } catch {
+      // Ignore lookup fallback
+    }
+
+    const matchesUserScope = (uName?: string | null, uId?: number | null, dId?: number | null) => {
+      if (isManagerScope && dId && userDeptIds.has(Number(dId))) return true;
+      if (uId && userUnitIds.has(Number(uId))) return true;
+      if (uName && userUnitNames.has(String(uName).toLowerCase().trim())) return true;
+      return false;
+    };
+
+    // Parse additional_data to check multi-unit / inter-unit / cross-unit assistance involvement
+    let parsedAddData: any = {};
+    try {
+      if (typeof request.additional_data === 'string' && request.additional_data.trim()) {
+        parsedAddData = JSON.parse(request.additional_data);
+      } else if (request.additional_data && typeof request.additional_data === 'object') {
+        parsedAddData = request.additional_data;
+      }
+    } catch {
+      parsedAddData = {};
+    }
+
+    let isRelatedUnit = matchesUserScope(request.unit, request.unit_id, request.department_id);
+
+    // Check Inter-Unit origin unit
+    if (!isRelatedUnit && parsedAddData?.requester_unit) {
+      if (matchesUserScope(parsedAddData.requester_unit, parsedAddData.requester_unit_id, parsedAddData.origin_department_id)) {
+        isRelatedUnit = true;
+      }
+    }
+
+    // Check Multi-Unit / Inter-Unit unit_assignments
+    if (!isRelatedUnit && parsedAddData?.unit_assignments && typeof parsedAddData.unit_assignments === 'object') {
+      for (const [k, v] of Object.entries<any>(parsedAddData.unit_assignments)) {
+        if (matchesUserScope(k, v?.unit_id, v?.department_id) || matchesUserScope(v?.unit_name, v?.unit_id, v?.department_id)) {
+          isRelatedUnit = true;
+          break;
+        }
+        if (Array.isArray(v?.assigned_staff_ids) && v.assigned_staff_ids.map(Number).includes(Number(user.id))) {
+          isRelatedUnit = true;
+          break;
+        }
+      }
+    }
+
+    // Check Cross-Unit Assistance requests
+    if (!isRelatedUnit && Array.isArray(parsedAddData?.assistance_requests)) {
+      for (const ar of parsedAddData.assistance_requests) {
+        if (
+          Number(ar?.requester_id) === Number(user.id) ||
+          Number(ar?.assigned_staff_id) === Number(user.id) ||
+          matchesUserScope(ar?.target_unit, ar?.target_unit_id, null)
+        ) {
+          isRelatedUnit = true;
+          break;
+        }
+      }
+    }
+
+    // Check Multi-Unit comma-separated unit names
+    if (!isRelatedUnit && request.unit && String(request.unit).includes(',')) {
+      const parts = String(request.unit).split(',').map((p: string) => p.trim());
+      if (parts.some((p: string) => matchesUserScope(p, null, null))) {
+        isRelatedUnit = true;
+      }
+    }
+
+    // For regular staff (not Manager/Acting Manager and not Unit Head): must be explicitly assigned (Rule 4)
+    if (!isManagerScope && !isUnitHeadScope) {
+      let isExplicitlyAssigned = isAssigned;
+      if (!isExplicitlyAssigned && parsedAddData?.unit_assignments && typeof parsedAddData.unit_assignments === 'object') {
+        for (const v of Object.values<any>(parsedAddData.unit_assignments)) {
+          if (Array.isArray(v?.assigned_staff_ids) && v.assigned_staff_ids.map(Number).includes(Number(user.id))) {
+            isExplicitlyAssigned = true;
+            break;
+          }
+        }
+      }
+      if (!isExplicitlyAssigned && Array.isArray(parsedAddData?.assistance_requests)) {
+        for (const ar of parsedAddData.assistance_requests) {
+          if (Number(ar?.requester_id) === Number(user.id) || Number(ar?.assigned_staff_id) === Number(user.id)) {
+            isExplicitlyAssigned = true;
+            break;
+          }
+        }
+      }
+
+      if (!isExplicitlyAssigned) {
+        return c.json(
+          {
+            error: isRelatedUnit
+              ? 'Access Restricted: You are not assigned to this ticket.'
+              : 'Access Restricted: This ticket belongs to another unit and you are not assigned to it.',
+            code: 'STAFF_NOT_ASSIGNED',
+          },
+          403
+        );
+      }
+    }
+
+    if (!isAssigned && !isRelatedUnit) {
+      return c.json(
+        {
+          error: isManagerScope
+            ? 'Access Restricted: This ticket belongs to another department and your units are not involved.'
+            : 'Access Restricted: This ticket belongs to another unit and is not assigned to your team.',
+          code: 'UNIT_ACCESS_RESTRICTED',
+        },
+        403
+      );
     }
   }
 
@@ -2719,6 +2938,7 @@ jobRequestsRouter.post('/:id/reject', async (c) => {
     managerUnit: user.unit,
     reason: comment,
     origin,
+    env: c.env,
   });
 
   return c.json({ success: true, message: 'Request has been rejected.' });
@@ -2843,6 +3063,7 @@ jobRequestsRouter.post('/:id/change-status', async (c) => {
       managerUnit: user.unit,
       reason: reason || 'Project cancelled by Manager',
       origin,
+      env: c.env,
     });
   } else if (new_status === 'on_hold') {
     await notifyClientOnHold({
@@ -2854,6 +3075,7 @@ jobRequestsRouter.post('/:id/change-status', async (c) => {
       managerUnit: user.unit,
       reason: reason || 'Project temporarily placed on hold by Manager',
       origin,
+      env: c.env,
     });
   }
 
@@ -3164,6 +3386,7 @@ jobRequestsRouter.post('/:id/update-team', async (c) => {
             deadline: request.deadline,
             comment: sTask || 'You have been assigned to handle this project.',
             origin,
+            env: c.env,
           });
         }
       }
@@ -3271,6 +3494,7 @@ jobRequestsRouter.post('/:id/request-assistance', async (c) => {
       await sendGmail({
         to: targetUnitRow.head_email,
         subject: `[Assistance Request] #${request.ticket_no} - Support needed from ${targetUnitRow.name}`,
+        env: c.env,
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; rounded: 16px;">
             <h2 style="color: #2563eb; margin-top: 0;">Cross-Unit Assistance Request</h2>
@@ -3427,6 +3651,7 @@ jobRequestsRouter.post('/:id/respond-assistance', async (c) => {
         deadline: request.deadline,
         taskDescription: taskText,
         origin,
+        env: c.env,
       });
     } catch (e) {
       console.error('Failed to notify assigned collaborator:', e);
@@ -3463,6 +3688,7 @@ jobRequestsRouter.post('/:id/respond-assistance', async (c) => {
         await sendGmail({
           to: requesterUser.email,
           subject: `[Assistance Declined] #${request.ticket_no} - Support request from ${astReq.target_unit}`,
+          env: c.env,
           html: `
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 16px;">
               <h2 style="color: #e11d48; margin-top: 0;">Cross-Unit Assistance Declined</h2>
@@ -4172,7 +4398,680 @@ jobRequestsRouter.post('/:id/reset-dev', async (c) => {
   return c.json({ success: true, message: 'Request status reset to Pending Approval.' });
 });
 
-// DELETE /api/job-requests/:id - Delete a job request and its related dependencies
+// =========================================================================
+// PROJECT REFERENCE ATTACHMENTS (Cloudflare R2 + D1 job_attachments)
+// =========================================================================
+const MAX_ATTACHMENTS_PER_JOB = 10;
+const MAX_LINKS_PER_JOB = 10;
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_DOC_BYTES = 5 * 1024 * 1024;   // 5 MB
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_DOC_MIMES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain',
+  'text/csv',
+]);
+
+const EXT_TO_MIME: Record<string, { mime: string; type: 'image' | 'document' }> = {
+  jpg: { mime: 'image/jpeg', type: 'image' },
+  jpeg: { mime: 'image/jpeg', type: 'image' },
+  png: { mime: 'image/png', type: 'image' },
+  webp: { mime: 'image/webp', type: 'image' },
+  pdf: { mime: 'application/pdf', type: 'document' },
+  doc: { mime: 'application/msword', type: 'document' },
+  docx: { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', type: 'document' },
+  xls: { mime: 'application/vnd.ms-excel', type: 'document' },
+  xlsx: { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', type: 'document' },
+  ppt: { mime: 'application/vnd.ms-powerpoint', type: 'document' },
+  pptx: { mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', type: 'document' },
+  txt: { mime: 'text/plain', type: 'document' },
+  csv: { mime: 'text/csv', type: 'document' },
+};
+
+async function ensureAttachmentsTable(db: D1Database) {
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS job_attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_request_id INTEGER NOT NULL,
+      r2_key TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      file_type TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      external_url TEXT,
+      uploaded_by_user_id INTEGER,
+      uploaded_by_name TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (job_request_id) REFERENCES job_requests(id) ON DELETE CASCADE
+    )
+  `).run();
+
+  // Safely add external_url column if upgrading an existing table
+  try {
+    await db.prepare('ALTER TABLE job_attachments ADD COLUMN external_url TEXT').run();
+  } catch {
+    // Column already exists
+  }
+}
+
+function formatAttachmentBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+// GET /api/job-requests/:id/attachments - List internal project attachments
+jobRequestsRouter.get('/:id/attachments', async (c) => {
+  const db = c.env.DB;
+  const user = c.get('user');
+  if (!user || user.role === 'client') {
+    return c.json({ error: 'Attachments are restricted to internal members.' }, 403);
+  }
+
+  const request = await findJobRequest(db, c.req.param('id'));
+  if (!request) {
+    return c.json({ error: 'Job request not found.' }, 404);
+  }
+
+  await ensureAttachmentsTable(db);
+
+  const { results } = await db.prepare(`
+    SELECT id, job_request_id, r2_key, file_name, file_type, mime_type, file_size, external_url, uploaded_by_user_id, uploaded_by_name, created_at
+    FROM job_attachments
+    WHERE job_request_id = ?
+    ORDER BY id DESC
+  `).bind(request.id).all<any>();
+
+  const attachments = (results || []).map((row: any) => {
+    if (row.file_type === 'link') {
+      const linkUrl = row.external_url || '';
+      return {
+        ...row,
+        url: linkUrl,
+        download_url: linkUrl,
+      };
+    }
+    const storedName = String(row.r2_key || '').split('/').pop() || '';
+    const baseUrl = `/api/media/attachment/${request.id}/${encodeURIComponent(storedName)}`;
+    return {
+      ...row,
+      url: baseUrl,
+      download_url: `${baseUrl}?download=1`,
+    };
+  });
+
+  return c.json({
+    success: true,
+    attachments,
+    limit: MAX_ATTACHMENTS_PER_JOB,
+    link_limit: MAX_LINKS_PER_JOB,
+  });
+});
+
+// POST /api/job-requests/:id/attachments/link - Share an external cloud/video link
+jobRequestsRouter.post('/:id/attachments/link', async (c) => {
+  const db = c.env.DB;
+  const user = c.get('user');
+  if (!user || user.role === 'client') {
+    return c.json({ error: 'Only internal members can share links.' }, 403);
+  }
+
+  const request = await findJobRequest(db, c.req.param('id'));
+  if (!request) {
+    return c.json({ error: 'Job request not found.' }, 404);
+  }
+
+  await ensureAttachmentsTable(db);
+
+  const countRow = await db.prepare("SELECT COUNT(*) as total FROM job_attachments WHERE job_request_id = ? AND file_type = 'link'")
+    .bind(request.id)
+    .first<{ total: number }>();
+  if ((countRow?.total || 0) >= MAX_LINKS_PER_JOB) {
+    return c.json({ error: `Maximum limit of ${MAX_LINKS_PER_JOB} shared links per project reached.` }, 400);
+  }
+
+  try {
+    const body = await c.req.json();
+    let rawUrl = String(body?.url || '').trim();
+    const rawTitle = String(body?.title || '').trim();
+
+    if (!rawUrl) {
+      return c.json({ error: 'Please enter a valid URL.' }, 400);
+    }
+    if (!/^https?:\/\//i.test(rawUrl)) {
+      rawUrl = `https://${rawUrl}`;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return c.json({ error: 'Invalid URL format. Please include a valid web address (e.g. https://drive.google.com/...).' }, 400);
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return c.json({ error: 'Only http:// and https:// links are allowed.' }, 400);
+    }
+
+    const safeUrl = parsed.toString();
+    const label = (rawTitle || parsed.hostname.replace(/^www\./, '')).replace(/[\r\n"]/g, '').slice(0, 160);
+
+    const insertRes = await db.prepare(`
+      INSERT INTO job_attachments (job_request_id, r2_key, file_name, file_type, mime_type, file_size, external_url, uploaded_by_user_id, uploaded_by_name, created_at)
+      VALUES (?, '', ?, 'link', 'text/uri-list', 0, ?, ?, ?, datetime('now', '+8 hours'))
+    `).bind(
+      request.id,
+      label,
+      safeUrl,
+      user.id,
+      user.name
+    ).run();
+
+    await db.prepare(`
+      INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, comment, created_at)
+      VALUES (?, 'ATTACHMENT_ADDED', ?, ?, ?, datetime('now', '+8 hours'))
+    `).bind(
+      request.id,
+      user.id,
+      user.name,
+      `Shared link: "${label}" (${safeUrl})`
+    ).run();
+
+    return c.json({
+      success: true,
+      attachment: {
+        id: insertRes.meta.last_row_id,
+        job_request_id: request.id,
+        r2_key: '',
+        file_name: label,
+        file_type: 'link',
+        mime_type: 'text/uri-list',
+        file_size: 0,
+        external_url: safeUrl,
+        uploaded_by_user_id: user.id,
+        uploaded_by_name: user.name,
+        created_at: new Date().toISOString(),
+        url: safeUrl,
+        download_url: safeUrl,
+      },
+    });
+  } catch (err: any) {
+    console.error('Error adding shared link:', err);
+    return c.json({ error: `Failed to save shared link: ${err?.message || err}` }, 500);
+  }
+});
+
+// POST /api/job-requests/:id/attachments - Upload an internal project attachment to R2
+jobRequestsRouter.post('/:id/attachments', async (c) => {
+  const db = c.env.DB;
+  const user = c.get('user');
+  if (!user || user.role === 'client') {
+    return c.json({ error: 'Only internal members can upload attachments.' }, 403);
+  }
+
+  const request = await findJobRequest(db, c.req.param('id'));
+  if (!request) {
+    return c.json({ error: 'Job request not found.' }, 404);
+  }
+
+  await ensureAttachmentsTable(db);
+
+  // Enforce per-project R2 file attachment count limit (links do not consume R2 file slots)
+  const countRow = await db.prepare("SELECT COUNT(*) as total FROM job_attachments WHERE job_request_id = ? AND file_type IN ('image', 'document')")
+    .bind(request.id)
+    .first<{ total: number }>();
+  if ((countRow?.total || 0) >= MAX_ATTACHMENTS_PER_JOB) {
+    return c.json({ error: `Maximum limit of ${MAX_ATTACHMENTS_PER_JOB} attachments per project reached.` }, 400);
+  }
+
+  try {
+    const formData = await c.req.formData();
+    const file = formData.get('file') as File | null;
+    if (!file || typeof file === 'string') {
+      return c.json({ error: 'No file uploaded.' }, 400);
+    }
+
+    const originalName = (file.name || 'attachment').replace(/[\r\n"]/g, '').trim().slice(0, 180) || 'attachment';
+    const ext = originalName.includes('.') ? originalName.split('.').pop()!.toLowerCase() : '';
+    const rawMime = (file.type || '').toLowerCase();
+
+    let resolvedType: 'image' | 'document' | null = null;
+    let resolvedMime = rawMime;
+
+    if (ALLOWED_IMAGE_MIMES.has(rawMime)) {
+      resolvedType = 'image';
+    } else if (ALLOWED_DOC_MIMES.has(rawMime)) {
+      resolvedType = 'document';
+    } else if (ext && EXT_TO_MIME[ext]) {
+      resolvedType = EXT_TO_MIME[ext].type;
+      resolvedMime = EXT_TO_MIME[ext].mime;
+    }
+
+    if (!resolvedType) {
+      return c.json({
+        error: 'Unsupported file format. Allowed: JPG, PNG, WebP, PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV.',
+      }, 400);
+    }
+
+    const maxBytes = resolvedType === 'image' ? MAX_IMAGE_BYTES : MAX_DOC_BYTES;
+    if (file.size > maxBytes) {
+      const limitLabel = resolvedType === 'image' ? '2 MB' : '5 MB';
+      return c.json({
+        error: `File "${originalName}" exceeds the ${limitLabel} limit (${formatAttachmentBytes(file.size)}). Please upload it to cloud storage (e.g. Google Drive or OneDrive) and share it using the "+ Link" button instead.`,
+      }, 400);
+    }
+
+    const safeExt = ext && EXT_TO_MIME[ext] ? ext : (resolvedType === 'image' ? 'webp' : 'bin');
+    const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const storedFilename = `att_${uniqueSuffix}.${safeExt}`;
+    const r2Key = `attachments/job-${request.id}/${storedFilename}`;
+
+    const arrayBuffer = await file.arrayBuffer();
+    await c.env.R2.put(r2Key, arrayBuffer, {
+      httpMetadata: {
+        contentType: resolvedMime || 'application/octet-stream',
+      },
+      customMetadata: {
+        originalName,
+        uploadedBy: user.name || 'Internal Member',
+      },
+    });
+
+    const insertRes = await db.prepare(`
+      INSERT INTO job_attachments (job_request_id, r2_key, file_name, file_type, mime_type, file_size, uploaded_by_user_id, uploaded_by_name, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', '+8 hours'))
+    `).bind(
+      request.id,
+      r2Key,
+      originalName,
+      resolvedType,
+      resolvedMime,
+      file.size,
+      user.id,
+      user.name
+    ).run();
+
+    // Log attachment upload in Activity History
+    await db.prepare(`
+      INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, comment, created_at)
+      VALUES (?, 'ATTACHMENT_ADDED', ?, ?, ?, datetime('now', '+8 hours'))
+    `).bind(
+      request.id,
+      user.id,
+      user.name,
+      `Attached ${resolvedType}: "${originalName}" (${formatAttachmentBytes(file.size)})`
+    ).run();
+
+    const baseUrl = `/api/media/attachment/${request.id}/${encodeURIComponent(storedFilename)}`;
+    return c.json({
+      success: true,
+      attachment: {
+        id: insertRes.meta.last_row_id,
+        job_request_id: request.id,
+        r2_key: r2Key,
+        file_name: originalName,
+        file_type: resolvedType,
+        mime_type: resolvedMime,
+        file_size: file.size,
+        uploaded_by_user_id: user.id,
+        uploaded_by_name: user.name,
+        created_at: new Date().toISOString(),
+        url: baseUrl,
+        download_url: `${baseUrl}?download=1`,
+      },
+    });
+  } catch (err: any) {
+    console.error('Error uploading project attachment:', err);
+    return c.json({ error: `Failed to upload attachment: ${err?.message || err}` }, 500);
+  }
+});
+
+// DELETE /api/job-requests/:id/attachments/:attachmentId - Delete attachment from R2 + D1
+jobRequestsRouter.delete('/:id/attachments/:attachmentId', async (c) => {
+  const db = c.env.DB;
+  const user = c.get('user');
+  if (!user || user.role === 'client') {
+    return c.json({ error: 'Unauthorized.' }, 403);
+  }
+
+  const request = await findJobRequest(db, c.req.param('id'));
+  if (!request) {
+    return c.json({ error: 'Job request not found.' }, 404);
+  }
+
+  await ensureAttachmentsTable(db);
+
+  const attachmentId = Number(c.req.param('attachmentId'));
+  const att = await db.prepare('SELECT * FROM job_attachments WHERE id = ? AND job_request_id = ?')
+    .bind(attachmentId, request.id)
+    .first<any>();
+
+  if (!att) {
+    return c.json({ error: 'Attachment not found.' }, 404);
+  }
+
+  const canDelete =
+    att.uploaded_by_user_id === user.id ||
+    ['admin', 'director', 'manager'].includes(user.role) ||
+    Boolean((user as any).is_acting_manager) ||
+    Boolean((user as any).is_unit_head);
+
+  if (!canDelete) {
+    return c.json({ error: 'Permission denied. Only the uploader, Admin, Director, Manager, or Unit Head can delete attachments.' }, 403);
+  }
+
+  try {
+    if (att.r2_key) {
+      await c.env.R2.delete(att.r2_key).catch((e) => console.warn('R2 delete warning:', e));
+    }
+    await db.prepare('DELETE FROM job_attachments WHERE id = ?').bind(att.id).run();
+
+    // Log attachment deletion in Activity History
+    await db.prepare(`
+      INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, comment, created_at)
+      VALUES (?, 'ATTACHMENT_DELETED', ?, ?, ?, datetime('now', '+8 hours'))
+    `).bind(
+      request.id,
+      user.id,
+      user.name,
+      `Deleted ${att.file_type}: "${att.file_name}"`
+    ).run();
+
+    return c.json({ success: true, message: 'Attachment deleted successfully.' });
+  } catch (err: any) {
+    console.error('Error deleting attachment:', err);
+    return c.json({ error: `Failed to delete attachment: ${err?.message || err}` }, 500);
+  }
+});
+
+// POST /api/job-requests/:id/mihub-sync - Manually sync reviewed Corporate Event details to MI-HUB via Power Automate
+jobRequestsRouter.post('/:id/mihub-sync', async (c) => {
+  const db = c.env.DB;
+  const user = c.get('user');
+  const idParam = c.req.param('id');
+
+  const request = await findJobRequest(db, idParam);
+  if (!request) {
+    return c.json({ error: 'Job request not found.' }, 404);
+  }
+
+  const userUnitLower = String(user?.unit || '').toLowerCase();
+  const isCorpEventMember =
+    Number((user as any)?.unit_id) === 15 ||
+    userUnitLower.includes('corporate event') ||
+    userUnitLower.includes('event');
+  const isAssignedStaff = String(request.assigned_staff_ids || '')
+    .split(',')
+    .map((s) => s.trim())
+    .includes(String(user?.id || ''));
+
+  const canSync =
+    ['admin', 'director', 'manager'].includes(user?.role || '') ||
+    Boolean((user as any)?.is_acting_manager) ||
+    isCorpEventMember ||
+    isAssignedStaff;
+
+  if (!canSync) {
+    return c.json(
+      { error: 'Permission denied: Only Corporate Event staff/head, managers, or admins can sync to MI-HUB.' },
+      403
+    );
+  }
+
+  let body: { payload?: Record<string, any>; force_resync?: boolean };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON request body.' }, 400);
+  }
+
+  const payload = body?.payload;
+  if (!payload || typeof payload !== 'object' || !String(payload.event_title || '').trim()) {
+    return c.json({ error: 'Event Title is required before syncing to MI-HUB.' }, 400);
+  }
+
+  // Parse existing additional_data first to enforce strict One-Time Sync Lock
+  let addData: Record<string, any> = {};
+  try {
+    addData = request.additional_data
+      ? typeof request.additional_data === 'string'
+        ? JSON.parse(request.additional_data)
+        : request.additional_data
+      : {};
+  } catch {
+    addData = {};
+  }
+
+  const existingSync = addData?.mihub_sync;
+  if (existingSync?.synced) {
+    const isAdminOverride = (user?.role === 'admin' || user?.role === 'director') && Boolean(body?.force_resync);
+    if (!isAdminOverride) {
+      return c.json(
+        {
+          error: `Duplicate sync blocked: This ticket was already synced to MI-HUB by ${existingSync.synced_by_name || 'staff'} on ${existingSync.synced_at || 'earlier'}. Only System Admin / Director can override if a Power Automate run failed.`,
+          already_synced: true,
+          mihub_sync: existingSync,
+        },
+        409
+      );
+    }
+  }
+
+  const settings = await getMiHubSettings(db);
+  const result = await dispatchToMiHub({
+    settings,
+    payload: {
+      ...payload,
+      ticket_no: request.ticket_no,
+      job_request_id: request.id,
+    },
+    db,
+    mailerEnv: c.env as MailerEnv,
+    triggeredBy: `${user.name} (${user.email})`,
+    isTest: false,
+  });
+
+  if (!result.ok) {
+    return c.json({ error: result.message }, (result.status && result.status >= 400 && result.status < 600 ? result.status : 502) as any);
+  }
+
+  const prevCount = Number(addData?.mihub_sync?.sync_count || 0);
+  const nowIso = new Date().toISOString();
+  const syncRecord = {
+    synced: true,
+    synced_at: nowIso,
+    synced_by_id: user.id,
+    synced_by_name: user.name,
+    synced_by_email: user.email,
+    mode: settings.mode,
+    sync_count: prevCount + 1,
+    last_event_title: String(payload.event_title || '').trim(),
+  };
+
+  addData.mihub_sync = syncRecord;
+
+  // Pilihan A: Auto-assign Corporate Event staff & advance status to staff_processing if no Corporate Event staff is assigned yet
+  let autoAssignedName: string | null = null;
+  let updatedAssignedStaffIds = String(request.assigned_staff_ids || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  let nextStatus = request.status;
+  let nextStepName = request.current_step_name || 'Staff Processing';
+
+  const unitAssignmentsObj =
+    addData.unit_assignments && typeof addData.unit_assignments === 'object' ? addData.unit_assignments : null;
+  const corpEventUnitKey = unitAssignmentsObj
+    ? Object.keys(unitAssignmentsObj).find((k) => {
+        const meta = unitAssignmentsObj[k];
+        return (
+          k.toLowerCase().includes('corporate event') ||
+          k.toLowerCase().includes('events mangement') ||
+          Number(meta?.unit_id) === 15
+        );
+      })
+    : null;
+
+  const corpEventMeta = corpEventUnitKey && unitAssignmentsObj ? unitAssignmentsObj[corpEventUnitKey] : null;
+  const hasCorpEventStaff = corpEventMeta
+    ? Array.isArray(corpEventMeta.assigned_staff_ids) && corpEventMeta.assigned_staff_ids.length > 0
+    : updatedAssignedStaffIds.length > 0;
+
+  if (!hasCorpEventStaff && request.status !== 'completed' && request.status !== 'rejected') {
+    // Prefer matching internal staff from PIC email (if valid internal user), otherwise auto-assign the syncing user (e.g. Head of Unit Laurence)
+    let assignee: { id: number; name: string } = { id: Number(user.id), name: user.name };
+    const picEmailClean = String(payload.pic_email || '').trim().toLowerCase();
+    if (picEmailClean) {
+      try {
+        const matchedPic = await db
+          .prepare("SELECT id, name FROM users WHERE LOWER(email) = ? AND role IN ('staff', 'manager', 'admin') LIMIT 1")
+          .bind(picEmailClean)
+          .first<{ id: number; name: string }>();
+        if (matchedPic && matchedPic.id) {
+          assignee = { id: Number(matchedPic.id), name: matchedPic.name };
+        }
+      } catch {}
+    }
+
+    autoAssignedName = assignee.name;
+
+    if (!updatedAssignedStaffIds.includes(String(assignee.id))) {
+      updatedAssignedStaffIds.push(String(assignee.id));
+    }
+
+    if (corpEventUnitKey && unitAssignmentsObj) {
+      unitAssignmentsObj[corpEventUnitKey] = {
+        ...unitAssignmentsObj[corpEventUnitKey],
+        status: 'accepted',
+        manager_approved: true,
+        assigned_staff_ids: [assignee.id],
+        assigned_staff_names: [assignee.name],
+        assigned_by_id: user.id,
+        assigned_by_name: user.name,
+        assigned_at: nowIso,
+      };
+      addData.unit_assignments = unitAssignmentsObj;
+
+      // Multi-unit Rule 2 safeguard: only move global status out of manager_approval if no other unit is still awaiting manager approval
+      const otherUnitsAwaitingManager = Object.entries(unitAssignmentsObj).some(([k, m]: [string, any]) => {
+        if (k === corpEventUnitKey) return false;
+        const routing = m?.routing_target || 'manager';
+        return routing === 'manager' && !m?.manager_approved && m?.status !== 'accepted';
+      });
+
+      if (!otherUnitsAwaitingManager && ['manager_approval', 'unit_head_review', 'pending'].includes(request.status)) {
+        nextStatus = 'staff_processing';
+        nextStepName = 'Staff Processing';
+      }
+    } else if (['manager_approval', 'unit_head_review', 'pending'].includes(request.status)) {
+      nextStatus = 'staff_processing';
+      nextStepName = 'Staff Processing';
+    }
+
+    // Ensure a job_tasks row exists for the auto-assigned staff so it appears in "My Assigned Sub-Tasks"
+    try {
+      const existingTask = await db
+        .prepare('SELECT id FROM job_tasks WHERE job_request_id = ? AND assigned_to_user_id = ? LIMIT 1')
+        .bind(request.id, assignee.id)
+        .first();
+      if (!existingTask) {
+        await db
+          .prepare(
+            `INSERT INTO job_tasks (job_request_id, title, assigned_to_user_id, assigned_by_user_id, status, due_date)
+             VALUES (?, ?, ?, ?, 'in_progress', ?)`
+          )
+          .bind(
+            request.id,
+            `[Corporate Event] ${String(payload.event_title || request.title || 'Event Management').trim()}`,
+            assignee.id,
+            user.id,
+            request.deadline || null
+          )
+          .run();
+      }
+    } catch (taskErr) {
+      console.warn('Could not create auto-assigned job_task:', taskErr);
+    }
+
+    try {
+      await db
+        .prepare(
+          `INSERT INTO workflow_logs (job_request_id, actor_id, actor_name, action, comment)
+           VALUES (?, ?, ?, 'ASSIGN_STAFF', ?)`
+        )
+        .bind(
+          request.id,
+          user.id,
+          user.name,
+          `Auto-assigned ${assignee.name} to Corporate Event upon MI-HUB Sync.`
+        )
+        .run();
+    } catch {}
+  }
+
+  await db
+    .prepare(
+      `UPDATE job_requests
+       SET additional_data = ?, assigned_staff_ids = ?, status = ?, current_step_name = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`
+    )
+    .bind(
+      JSON.stringify(addData),
+      updatedAssignedStaffIds.join(','),
+      nextStatus,
+      nextStepName,
+      request.id
+    )
+    .run();
+
+  try {
+    await db
+      .prepare(
+        `INSERT INTO workflow_logs (job_request_id, actor_id, actor_name, action, comment)
+         VALUES (?, ?, ?, 'MIHUB_SYNC', ?)`
+      )
+      .bind(
+        request.id,
+        user.id,
+        user.name,
+        `Synced Corporate Event request to MI-HUB via Power Automate (${settings.mode === 'webhook' ? 'HTTP Webhook' : 'M365 Email Trigger'}).`
+      )
+      .run();
+  } catch (logErr) {
+    console.warn('Could not write MIHUB_SYNC workflow log:', logErr);
+  }
+
+  // Also record an automatic Note / Report entry so the sync action is visible in NOTE / REPORT
+  const syncNoteText = `[MI-HUB Sync] ${user.name} synced Corporate Event details ("${String(payload.event_title || request.title || '').trim()}") to MI-HUB SharePoint${prevCount > 0 ? ' (Admin Re-Sync)' : ''}.`;
+  try {
+    await db
+      .prepare('INSERT INTO staff_reports (job_request_id, staff_id, report_text) VALUES (?, ?, ?)')
+      .bind(request.id, user.id, syncNoteText)
+      .run();
+  } catch {
+    try {
+      await db
+        .prepare('INSERT INTO job_staff_reports (job_request_id, staff_id, report_text) VALUES (?, ?, ?)')
+        .bind(request.id, user.id, syncNoteText)
+        .run();
+    } catch {}
+  }
+
+  return c.json({
+    success: true,
+    message: result.message,
+    mihub_sync: syncRecord,
+  });
+});
+
+// DELETE /api/job-requests/:id - Delete a job request and its related dependencies (including R2 attachments)
 jobRequestsRouter.delete('/:id', async (c) => {
   const db = c.env.DB;
   const user = c.get('user');
@@ -4190,6 +5089,19 @@ jobRequestsRouter.delete('/:id', async (c) => {
   const realId = request.id;
 
   try {
+    // Clean up any R2 attachments linked to this job request
+    try {
+      const { results: attRows } = await db.prepare('SELECT r2_key FROM job_attachments WHERE job_request_id = ?')
+        .bind(realId)
+        .all<{ r2_key: string }>();
+      if (attRows && attRows.length > 0) {
+        await Promise.all(attRows.map((r) => c.env.R2.delete(r.r2_key).catch(() => {})));
+      }
+      await db.prepare('DELETE FROM job_attachments WHERE job_request_id = ?').bind(realId).run();
+    } catch {
+      // Ignore if job_attachments table has not been initialized yet
+    }
+
     await db.batch([
       db.prepare('DELETE FROM job_tasks WHERE job_request_id = ?').bind(realId),
       db.prepare('DELETE FROM staff_reports WHERE job_request_id = ?').bind(realId),

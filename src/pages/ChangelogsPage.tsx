@@ -12,6 +12,18 @@ interface ChangelogEntry {
 
 const changelogsData: ChangelogEntry[] = [
   {
+    version: '1.17.0',
+    date: '2026-12-10',
+    items: [
+      'Feature: Internal Project Attachments Suite (Cloudflare R2) — Added a dedicated Project Attachments card right below Project Timeline on Request Details, supporting Images (JPG, PNG, WebP up to 2 MB with automatic client-side WebP compression to max 1600px), Documents (PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV up to 5 MB), and Drag & Drop uploads.',
+      'Feature: External Cloud & Video Share Links — Added a third "+ Link" attachment option allowing internal members to share cloud storage folders, large videos, or design links (Google Drive, OneDrive, SharePoint, Figma, Canva, YouTube, Vimeo, WeTransfer, Dropbox) with automatic provider badges and zero R2 storage footprint (up to 10 files + 10 links per project).',
+      'UI/UX: Image Thumbnail Gallery & Full-Screen Lightbox — Built a responsive 3-column square thumbnail grid with hover zoom/delete controls and an interactive full-screen Lightbox viewer with Previous/Next navigation, file metadata, and one-click download.',
+      'Workflow: Creation-Time Attachments & Full Activity Audit — Integrated file and link attachments directly into internal project creation modals (Create Internal Job & Create Inter-Unit Request), with every upload (ATTACHMENT_ADDED) and deletion (ATTACHMENT_DELETED) automatically logged in Activity History.',
+      'Admin: R2 Storage Manager & Safe Bulk Cleanup — Added a new "R2 Storage" tab in System Settings (/portal/settings) featuring a live 10 GB Free Tier usage meter, image/document breakdowns, per-project storage leaderboard, and safe one-click cleanup for completed/cancelled projects while preserving all D1 project records and audit logs.',
+      'Infrastructure: Resend Email Provider Readiness & Cascading R2 Cleanup — Upgraded mailer utility to support authenticated Resend API delivery with automatic plain-text fallback and Google Apps Script fallback, and updated project deletion to automatically clean up linked Cloudflare R2 objects.',
+    ],
+  },
+  {
     version: '1.16.0',
     date: '2026-11-06',
     items: [

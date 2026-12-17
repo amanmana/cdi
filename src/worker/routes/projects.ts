@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
-import { D1Database } from '@cloudflare/workers-types';
+import { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import { AuthUser, verifyToken } from '../auth';
 
 type Env = {
   Bindings: {
     DB: D1Database;
+    R2: R2Bucket;
   };
   Variables: {
     user: AuthUser;
@@ -129,10 +130,13 @@ projectsRouter.get('/:id', async (c) => {
     const { results: linkedJobs } = await db
       .prepare(
         `SELECT j.*, 
-                d.name as department_name
+                COALESCE(d.name, ud.name, 'General Department') as department_name
          FROM job_requests j
          LEFT JOIN departments d ON j.department_id = d.id
+         LEFT JOIN units un ON (j.unit_id = un.id OR LOWER(TRIM(j.unit)) = LOWER(TRIM(un.name)))
+         LEFT JOIN departments ud ON un.department_id = ud.id
          WHERE j.project_id = ?
+         GROUP BY j.id
          ORDER BY j.created_at DESC`
       )
       .bind(id)
@@ -151,11 +155,150 @@ projectsRouter.get('/:id', async (c) => {
       assignedUnitIds = [];
     }
 
-    const { results: unitRows } = await db.prepare(`SELECT id, name FROM units`).all<any>();
+    const { results: unitRows } = await db.prepare(`SELECT id, name, department_id FROM units`).all<any>();
     const unitMap = new Map(unitRows?.map((u) => [u.id, u.name]));
 
+    // Compute authoritative per-job view permission for the current user
+    const currentUser = c.get('user');
+    const isGlobalLeader = currentUser.role === 'admin' || currentUser.role === 'director';
+    const isManagerRole = currentUser.role === 'manager' || Boolean((currentUser as any).is_acting_manager);
+
+    const allowedUnitIds = new Set<number>();
+    const allowedUnitNames = new Set<string>();
+    const allowedDeptIds = new Set<number>();
+
+    if (!isGlobalLeader) {
+      if (currentUser.unit) allowedUnitNames.add(String(currentUser.unit).toLowerCase().trim());
+      if ((currentUser as any).acting_manager_unit) {
+        allowedUnitNames.add(String((currentUser as any).acting_manager_unit).toLowerCase().trim());
+      }
+      if ((currentUser as any).unit_id) allowedUnitIds.add(Number((currentUser as any).unit_id));
+      if ((currentUser as any).department_id) allowedDeptIds.add(Number((currentUser as any).department_id));
+
+      // Headed units
+      const { results: headedUnits } = await db
+        .prepare('SELECT id, name FROM units WHERE head_id = ?')
+        .bind(currentUser.id)
+        .all<{ id: number; name: string }>();
+      (headedUnits || []).forEach((u) => {
+        if (u.id) allowedUnitIds.add(Number(u.id));
+        if (u.name) allowedUnitNames.add(String(u.name).toLowerCase().trim());
+      });
+
+      const isUnitHeadRole = Boolean((currentUser as any).is_unit_head) || (headedUnits || []).length > 0;
+      (currentUser as any)._resolved_is_unit_head = isUnitHeadRole;
+
+      if (isManagerRole) {
+        const { results: managedDepts } = await db
+          .prepare('SELECT id FROM departments WHERE manager_id = ?')
+          .bind(currentUser.id)
+          .all<{ id: number }>();
+        (managedDepts || []).forEach((d) => {
+          if (d.id) allowedDeptIds.add(Number(d.id));
+        });
+
+        if ((currentUser as any).is_acting_manager) {
+          const { results: delegRows } = await db
+            .prepare(`
+              SELECT d.unit_id, m.department_id as mgr_dept_id
+              FROM delegations d
+              LEFT JOIN users m ON d.manager_id = m.id
+              WHERE d.delegate_id = ? AND d.status = 'active'
+            `)
+            .bind(currentUser.id)
+            .all<{ unit_id: number | null; mgr_dept_id: number | null }>();
+          (delegRows || []).forEach((dr) => {
+            if (dr.unit_id) allowedUnitIds.add(Number(dr.unit_id));
+            if (dr.mgr_dept_id) allowedDeptIds.add(Number(dr.mgr_dept_id));
+          });
+        }
+
+        (unitRows || []).forEach((u: any) => {
+          if (u.department_id && allowedDeptIds.has(Number(u.department_id))) {
+            allowedUnitIds.add(Number(u.id));
+            if (u.name) allowedUnitNames.add(String(u.name).toLowerCase().trim());
+          }
+        });
+      }
+    }
+
+    const isRegularStaff = !isGlobalLeader && !isManagerRole && !Boolean((currentUser as any)._resolved_is_unit_head);
+
+    const isSameUnit = (job: any): boolean => {
+      if (job.unit_id && allowedUnitIds.has(Number(job.unit_id))) return true;
+      if (job.unit && allowedUnitNames.has(String(job.unit).toLowerCase().trim())) return true;
+      return false;
+    };
+
+    const canViewJob = (job: any): boolean => {
+      if (isGlobalLeader) return true;
+
+      // Explicitly assigned staff
+      if (job.assigned_staff_ids) {
+        const ids = String(job.assigned_staff_ids).split(',').map((s) => Number(s.trim()));
+        if (ids.includes(Number(currentUser.id))) return true;
+      }
+
+      // Check cross-unit / multi-unit explicit staff assignment in additional_data
+      let parsedAdd: any = null;
+      try {
+        parsedAdd =
+          typeof job.additional_data === 'string' && job.additional_data
+            ? JSON.parse(job.additional_data)
+            : job.additional_data;
+      } catch {
+        parsedAdd = null;
+      }
+
+      if (parsedAdd && typeof parsedAdd === 'object') {
+        if (parsedAdd.unit_assignments && typeof parsedAdd.unit_assignments === 'object') {
+          for (const v of Object.values<any>(parsedAdd.unit_assignments)) {
+            if (Array.isArray(v?.assigned_staff_ids) && v.assigned_staff_ids.map(Number).includes(Number(currentUser.id))) {
+              return true;
+            }
+          }
+        }
+        if (Array.isArray(parsedAdd.assistance_requests)) {
+          for (const ar of parsedAdd.assistance_requests) {
+            if (Number(ar?.requester_id) === Number(currentUser.id) || Number(ar?.assigned_staff_id) === Number(currentUser.id)) {
+              return true;
+            }
+          }
+        }
+      }
+
+      // Regular staff (non-Unit Head) can ONLY view jobs explicitly assigned to them (Rule 4)
+      if (isRegularStaff) {
+        return false;
+      }
+
+      // Managers & Unit Heads can view jobs belonging to their managed department/unit(s) or invited via inter-unit/assistance
+      if (isManagerRole && job.department_id && allowedDeptIds.has(Number(job.department_id))) return true;
+      if (isSameUnit(job)) return true;
+
+      if (parsedAdd && typeof parsedAdd === 'object') {
+        if (parsedAdd.requester_unit && allowedUnitNames.has(String(parsedAdd.requester_unit).toLowerCase().trim())) return true;
+        if (Array.isArray(parsedAdd.assistance_requests)) {
+          for (const ar of parsedAdd.assistance_requests) {
+            if (ar?.target_unit && allowedUnitNames.has(String(ar.target_unit).toLowerCase().trim())) return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const annotatedJobs = (linkedJobs || []).map((job: any) => ({
+      ...job,
+      can_view: canViewJob(job),
+      restricted_label: isManagerRole
+        ? 'Other Dept'
+        : isRegularStaff && isSameUnit(job)
+        ? 'Not Assigned'
+        : 'Other Unit',
+    }));
+
     const unitBreakdown = assignedUnitIds.map((uid) => {
-      const unitJobs = (linkedJobs || []).filter((j) => j.unit_id === uid);
+      const unitJobs = annotatedJobs.filter((j) => j.unit_id === uid);
       const isDone = unitJobs.length > 0 && unitJobs.every((j) => j.status === 'completed');
       return {
         unit_id: uid,
@@ -167,6 +310,10 @@ projectsRouter.get('/:id', async (c) => {
       };
     });
 
+    const availableUnits = (unitRows || [])
+      .filter((u) => !assignedUnitIds.includes(u.id))
+      .map((u) => ({ id: u.id, name: u.name }));
+
     return c.json({
       success: true,
       project: {
@@ -175,7 +322,8 @@ projectsRouter.get('/:id', async (c) => {
         completed_jobs: completedJobs,
         progress_percent: progressPercent,
         unit_breakdown: unitBreakdown,
-        jobs: linkedJobs || [],
+        available_units: availableUnits,
+        jobs: annotatedJobs,
       },
     });
   } catch (err: any) {
@@ -297,15 +445,15 @@ projectsRouter.post('/', async (c) => {
   }
 });
 
-// PUT /api/projects/:id/status - Update project status & status note (Director, Admin, Manager)
+// PUT /api/projects/:id/status - Update project status & status note (Director & Admin only)
 projectsRouter.put('/:id/status', async (c) => {
   const db = c.env.DB;
   const user = c.get('user');
   const id = Number(c.req.param('id'));
 
-  // Only Director, Admin, or Manager can update status
-  if (user.role !== 'director' && user.role !== 'admin' && user.role !== 'manager' && !user.is_acting_manager) {
-    return c.json({ error: 'Permission denied. Only Director, Admin, or Managers can change project status.' }, 403);
+  // Only Director or Admin can update Mega Project master status
+  if (user.role !== 'director' && user.role !== 'admin') {
+    return c.json({ error: 'Permission denied. Only Director or Admin can change Mega Project status.' }, 403);
   }
 
   try {
@@ -390,6 +538,242 @@ projectsRouter.put('/:id', async (c) => {
   } catch (err: any) {
     console.error('Error editing project:', err);
     return c.json({ error: err.message || 'Failed to edit project.' }, 500);
+  }
+});
+
+// Helper: Permanently delete a Mega Project auto-generated deliverable ticket and its R2 attachments
+async function deleteDeliverableTicket(db: D1Database, r2: R2Bucket | undefined, jobId: number) {
+  try {
+    const { results: attRows } = await db
+      .prepare('SELECT r2_key FROM job_attachments WHERE job_request_id = ?')
+      .bind(jobId)
+      .all<{ r2_key: string }>();
+    if (r2 && attRows && attRows.length > 0) {
+      await Promise.all(
+        attRows.filter((r) => Boolean(r.r2_key)).map((r) => r2.delete(r.r2_key).catch(() => {}))
+      );
+    }
+    await db.prepare('DELETE FROM job_attachments WHERE job_request_id = ?').bind(jobId).run();
+  } catch {
+    // Ignore if job_attachments table has not been initialized yet
+  }
+
+  await db.batch([
+    db.prepare('DELETE FROM job_tasks WHERE job_request_id = ?').bind(jobId),
+    db.prepare('DELETE FROM staff_reports WHERE job_request_id = ?').bind(jobId),
+    db.prepare('DELETE FROM workflow_logs WHERE job_request_id = ?').bind(jobId),
+    db.prepare('DELETE FROM job_requests WHERE id = ?').bind(jobId),
+  ]);
+}
+
+// POST /api/projects/:id/units - Add participating unit(s) to an existing Mega Project (Director & Admin only)
+projectsRouter.post('/:id/units', async (c) => {
+  const db = c.env.DB;
+  const user = c.get('user');
+  const projectId = Number(c.req.param('id'));
+
+  if (user.role !== 'director' && user.role !== 'admin') {
+    return c.json({ error: 'Permission denied. Only Director or Admin can add units to a Mega Project.' }, 403);
+  }
+
+  try {
+    const body = await c.req.json();
+    const incomingIds: number[] = Array.isArray(body.unit_ids)
+      ? body.unit_ids.map((n: any) => Number(n)).filter((n: number) => !isNaN(n) && n > 0)
+      : [];
+
+    if (incomingIds.length === 0) {
+      return c.json({ error: 'Please select at least one unit to add.' }, 400);
+    }
+
+    const project = await db.prepare('SELECT * FROM projects WHERE id = ?').bind(projectId).first<any>();
+    if (!project) {
+      return c.json({ error: 'Mega Project not found.' }, 404);
+    }
+
+    let currentUnitIds: number[] = [];
+    try {
+      if (project.assigned_unit_ids) {
+        currentUnitIds = JSON.parse(project.assigned_unit_ids);
+      }
+    } catch {
+      currentUnitIds = [];
+    }
+
+    const newUnitIds = incomingIds.filter((uid) => !currentUnitIds.includes(uid));
+    if (newUnitIds.length === 0) {
+      return c.json({ error: 'Selected unit(s) are already part of this Mega Project.' }, 400);
+    }
+
+    const { results: units } = await db
+      .prepare(`SELECT id, name, department_id FROM units WHERE id IN (${newUnitIds.map(() => '?').join(',')})`)
+      .bind(...newUnitIds)
+      .all<{ id: number; name: string; department_id: number | null }>();
+
+    if (!units || units.length === 0) {
+      return c.json({ error: 'Selected unit(s) not found.' }, 404);
+    }
+
+    const updatedUnitIds = [...currentUnitIds, ...units.map((u) => u.id)];
+    await db
+      .prepare('UPDATE projects SET assigned_unit_ids = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+      .bind(JSON.stringify(updatedUnitIds), projectId)
+      .run();
+
+    const cleanCode = project.code;
+    const actorLabel = user.role === 'director' ? `Director ${user.name}` : `Admin ${user.name}`;
+
+    for (const unit of units) {
+      const randNum = Math.floor(100000 + Math.random() * 900000);
+      const ticketNo = `PR-${cleanCode}-${randNum}`;
+
+      const jobRes = await db
+        .prepare(
+          `INSERT INTO job_requests (ticket_no, client_name, client_email, title, description, unit, unit_id, department_id, status, current_step_name, start_date, deadline, project_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'staff_processing', 'Staff Processing', ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+        )
+        .bind(
+          ticketNo,
+          `Mega Project (${cleanCode})`,
+          user.email,
+          `[${cleanCode}] ${project.title} — ${unit.name} Deliverables`,
+          `Direct Mega Project assignment added by ${actorLabel}.\n\nScope of Work:\n${project.description || 'Please assign unit team members and deliver required tasks.'}`,
+          unit.name,
+          unit.id,
+          unit.department_id,
+          project.start_date || new Date().toISOString().split('T')[0],
+          project.target_deadline || null,
+          projectId
+        )
+        .run();
+
+      const jobId = jobRes.meta.last_row_id as number;
+
+      await db
+        .prepare(
+          `INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, from_step_name, to_step_name, comment)
+           VALUES (?, 'PROJECT_DELEGATED', ?, ?, 'Director Initiative', 'Staff Processing', ?)`
+        )
+        .bind(
+          jobId,
+          user.id,
+          user.name,
+          `${actorLabel} added unit ${unit.name} to Mega Project "${cleanCode}"`
+        )
+        .run();
+    }
+
+    return c.json({
+      success: true,
+      message: `Added ${units.length} unit(s) (${units.map((u) => u.name).join(', ')}) to Mega Project "${cleanCode}".`,
+    });
+  } catch (err: any) {
+    console.error('Error adding unit to Mega Project:', err);
+    return c.json({ error: err.message || 'Failed to add unit to Mega Project.' }, 500);
+  }
+});
+
+// DELETE /api/projects/:id/units/:unitId - Remove a participating unit from Mega Project (Director & Admin only)
+projectsRouter.delete('/:id/units/:unitId', async (c) => {
+  const db = c.env.DB;
+  const user = c.get('user');
+  const projectId = Number(c.req.param('id'));
+  const unitId = Number(c.req.param('unitId'));
+
+  if (user.role !== 'director' && user.role !== 'admin') {
+    return c.json({ error: 'Permission denied. Only Director or Admin can remove units from a Mega Project.' }, 403);
+  }
+
+  try {
+    const project = await db.prepare('SELECT * FROM projects WHERE id = ?').bind(projectId).first<any>();
+    if (!project) {
+      return c.json({ error: 'Mega Project not found.' }, 404);
+    }
+
+    let currentUnitIds: number[] = [];
+    try {
+      if (project.assigned_unit_ids) {
+        currentUnitIds = JSON.parse(project.assigned_unit_ids);
+      }
+    } catch {
+      currentUnitIds = [];
+    }
+
+    const updatedUnitIds = currentUnitIds.filter((uid) => Number(uid) !== unitId);
+    await db
+      .prepare('UPDATE projects SET assigned_unit_ids = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+      .bind(JSON.stringify(updatedUnitIds), projectId)
+      .run();
+
+    // Handle linked tickets for this unit under this Mega Project
+    const { results: unitJobs } = await db
+      .prepare('SELECT id, ticket_no FROM job_requests WHERE project_id = ? AND unit_id = ?')
+      .bind(projectId, unitId)
+      .all<{ id: number; ticket_no: string }>();
+
+    let deletedCount = 0;
+    let unlinkedCount = 0;
+
+    for (const job of unitJobs || []) {
+      if (String(job.ticket_no || '').startsWith('PR-')) {
+        await deleteDeliverableTicket(db, c.env.R2, job.id);
+        deletedCount++;
+      } else {
+        await db.prepare('UPDATE job_requests SET project_id = NULL WHERE id = ?').bind(job.id).run();
+        unlinkedCount++;
+      }
+    }
+
+    return c.json({
+      success: true,
+      deleted_tickets: deletedCount,
+      unlinked_tickets: unlinkedCount,
+      message: `Unit removed from Mega Project (${deletedCount} deliverable ticket(s) deleted${unlinkedCount > 0 ? `, ${unlinkedCount} linked task(s) unlinked` : ''}).`,
+    });
+  } catch (err: any) {
+    console.error('Error removing unit from Mega Project:', err);
+    return c.json({ error: err.message || 'Failed to remove unit from Mega Project.' }, 500);
+  }
+});
+
+// DELETE /api/projects/:id/jobs/:jobId - Remove/unlink a single task row from Mega Project (Director & Admin only)
+projectsRouter.delete('/:id/jobs/:jobId', async (c) => {
+  const db = c.env.DB;
+  const user = c.get('user');
+  const projectId = Number(c.req.param('id'));
+  const jobId = Number(c.req.param('jobId'));
+
+  if (user.role !== 'director' && user.role !== 'admin') {
+    return c.json({ error: 'Permission denied. Only Director or Admin can remove tasks from a Mega Project.' }, 403);
+  }
+
+  try {
+    const job = await db
+      .prepare('SELECT id, ticket_no, unit_id FROM job_requests WHERE id = ? AND project_id = ?')
+      .bind(jobId, projectId)
+      .first<{ id: number; ticket_no: string; unit_id: number | null }>();
+
+    if (!job) {
+      return c.json({ error: 'Linked task not found in this Mega Project.' }, 404);
+    }
+
+    const isDirectDeliverable = String(job.ticket_no || '').startsWith('PR-');
+    if (isDirectDeliverable) {
+      await deleteDeliverableTicket(db, c.env.R2, job.id);
+    } else {
+      await db.prepare('UPDATE job_requests SET project_id = NULL WHERE id = ?').bind(job.id).run();
+    }
+
+    return c.json({
+      success: true,
+      action: isDirectDeliverable ? 'deleted' : 'unlinked',
+      message: isDirectDeliverable
+        ? `Deliverable ticket #${job.ticket_no} deleted from Mega Project.`
+        : `Task #${job.ticket_no} unlinked from Mega Project (task record preserved).`,
+    });
+  } catch (err: any) {
+    console.error('Error removing job from Mega Project:', err);
+    return c.json({ error: err.message || 'Failed to remove task from Mega Project.' }, 500);
   }
 });
 

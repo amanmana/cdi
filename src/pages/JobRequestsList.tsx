@@ -3,6 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Search, Trash2, Plus, X, UserCheck, Calendar, CheckCircle2, ArrowLeftRight, AlertCircle, FolderKanban, Sparkles, UserPlus, ChevronDown, Sliders, MessageSquare, Camera, Briefcase, Palette, Check } from 'lucide-react';
 import { OrgSelector, OrgSelection } from '../components/OrgSelector';
+import { AttachmentFilePicker, PendingShareLink } from '../components/AttachmentFilePicker';
+import { AiRewriteButton } from '../components/AiRewriteButton';
+import { prepareAttachmentForUpload } from '../utils/imageCompressor';
 
 export const JobRequestsList: React.FC = () => {
   const { token, user } = useAuth();
@@ -13,6 +16,46 @@ export const JobRequestsList: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [unitsList, setUnitsList] = useState<any[]>([]);
   const [selectedUnitFilter, setSelectedUnitFilter] = useState('All');
+  const [newJobAttachments, setNewJobAttachments] = useState<File[]>([]);
+  const [newJobLinks, setNewJobLinks] = useState<PendingShareLink[]>([]);
+  const [interUnitAttachments, setInterUnitAttachments] = useState<File[]>([]);
+  const [interUnitLinks, setInterUnitLinks] = useState<PendingShareLink[]>([]);
+
+  const uploadInitialAttachments = async (
+    jobId: number | string,
+    files: File[],
+    links: PendingShareLink[] = []
+  ) => {
+    if (!jobId || !token) return;
+    for (const rawFile of files) {
+      try {
+        const prepared = await prepareAttachmentForUpload(rawFile);
+        const formData = new FormData();
+        formData.append('file', prepared.file, prepared.file.name);
+        await fetch(`/api/job-requests/${jobId}/attachments`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData,
+        });
+      } catch (attErr) {
+        console.warn('Initial attachment upload skipped/failed:', rawFile.name, attErr);
+      }
+    }
+    for (const lnk of links) {
+      try {
+        await fetch(`/api/job-requests/${jobId}/attachments/link`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(lnk),
+        });
+      } catch (lnkErr) {
+        console.warn('Initial share link save skipped/failed:', lnk.url, lnkErr);
+      }
+    }
+  };
 
   // Track opened job IDs per user to remove NEW badge once viewed
   const [openedJobIds, setOpenedJobIds] = useState<number[]>([]);
@@ -490,6 +533,9 @@ export const JobRequestsList: React.FC = () => {
       }
 
       if (res.ok && data.success) {
+        if (data.id && (interUnitAttachments.length > 0 || interUnitLinks.length > 0)) {
+          await uploadInitialAttachments(data.id, interUnitAttachments, interUnitLinks);
+        }
         setShowInterUnitModal(false);
         setInterUnitTitle('');
         setInterUnitClientName('');
@@ -502,6 +548,8 @@ export const JobRequestsList: React.FC = () => {
         setInterUnitParentJobId('');
         setInterUnitProjectId('');
         setInterUnitDeadline('');
+        setInterUnitAttachments([]);
+        setInterUnitLinks([]);
         fetchRequests();
         fetchPresets();
       } else {
@@ -658,6 +706,11 @@ export const JobRequestsList: React.FC = () => {
 
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
+        if (data.id && (newJobAttachments.length > 0 || newJobLinks.length > 0)) {
+          await uploadInitialAttachments(data.id, newJobAttachments, newJobLinks);
+        }
+        setNewJobAttachments([]);
+        setNewJobLinks([]);
         setIsCreateModalOpen(false);
         fetchRequests();
         fetchPresets();
@@ -1405,11 +1458,51 @@ export const JobRequestsList: React.FC = () => {
                                 START: {formatDate(req.start_date)}
                               </div>
                             )}
-                            {req.deadline && (
-                              <div className="text-xs font-extrabold text-rose-600 mt-0.5">
-                                Finish: {formatDate(req.deadline)}
-                              </div>
-                            )}
+                            {req.deadline && (() => {
+                              const cleanDate = String(req.deadline).split('T')[0];
+                              const parts = cleanDate.split('-').map(Number);
+                              const endDate =
+                                parts.length === 3 && !parts.some(isNaN)
+                                  ? new Date(parts[0], parts[1] - 1, parts[2])
+                                  : new Date(req.deadline);
+                              const now = new Date();
+                              const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                              const diffDays = isNaN(endDate.getTime())
+                                ? null
+                                : Math.round((endDate.getTime() - today.getTime()) / 86400000);
+
+                              let colorClass = 'text-slate-800';
+                              let badge: { text: string; cls: string } | null = null;
+
+                              if (req.status === 'completed') {
+                                colorClass = 'text-emerald-600';
+                              } else if (req.status === 'cancelled' || req.status === 'rejected') {
+                                colorClass = 'text-slate-400';
+                              } else if (diffDays !== null) {
+                                if (diffDays < 0) {
+                                  colorClass = 'text-rose-600';
+                                  badge = { text: 'OVERDUE', cls: 'bg-rose-100 text-rose-700' };
+                                } else if (diffDays === 0) {
+                                  colorClass = 'text-amber-600';
+                                  badge = { text: 'DUE TODAY', cls: 'bg-amber-100 text-amber-800' };
+                                } else if (diffDays <= 3) {
+                                  colorClass = 'text-amber-600';
+                                }
+                              }
+
+                              return (
+                                <div className="mt-0.5 space-y-1">
+                                  <div className={`text-xs font-extrabold ${colorClass}`}>
+                                    Due: {formatDate(req.deadline)}
+                                  </div>
+                                  {badge && (
+                                    <span className={`inline-block px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wider ${badge.cls}`}>
+                                      {badge.text}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         ) : (
                           <span className="text-slate-300 font-bold uppercase text-[10px] tracking-wider italic">
@@ -1485,9 +1578,19 @@ export const JobRequestsList: React.FC = () => {
               <div className="p-6 md:p-8 space-y-4 overflow-y-auto flex-1">
                 {/* 1. WORK TITLE */}
                 <div>
-                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                    WORK TITLE <span className="text-rose-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                      WORK TITLE <span className="text-rose-500">*</span>
+                    </label>
+                    <AiRewriteButton
+                      value={newTitle}
+                      onChange={setNewTitle}
+                      field="title"
+                      context={{ workNature: newWorkNature }}
+                      accent="blue"
+                      disabled={creating}
+                    />
+                  </div>
                   <input
                     type="text"
                     required
@@ -1810,9 +1913,19 @@ export const JobRequestsList: React.FC = () => {
 
                 {/* WORK DETAILS & OUTCOME SUMMARY (Visible in both Creative Output & Operational Duty) */}
                 <div>
-                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                    WORK DETAILS & OUTCOME SUMMARY
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                      WORK DETAILS & OUTCOME SUMMARY
+                    </label>
+                    <AiRewriteButton
+                      value={newDescription}
+                      onChange={setNewDescription}
+                      field="summary"
+                      context={{ title: newTitle, workNature: newWorkNature }}
+                      accent="blue"
+                      disabled={creating}
+                    />
+                  </div>
                   <textarea
                     rows={3}
                     placeholder="Describe key activities performed and final results..."
@@ -1820,6 +1933,17 @@ export const JobRequestsList: React.FC = () => {
                     onChange={(e) => setNewDescription(e.target.value)}
                     className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800 focus:bg-white focus:border-blue-600 focus:outline-none transition-all resize-none"
                   ></textarea>
+                </div>
+
+                {/* Optional Reference Attachments for Internal Project Creation */}
+                <div className="pt-2 border-t border-slate-100">
+                  <AttachmentFilePicker
+                    files={newJobAttachments}
+                    onChange={setNewJobAttachments}
+                    links={newJobLinks}
+                    onLinksChange={setNewJobLinks}
+                    disabled={creating}
+                  />
                 </div>
 
                 {/* Shared Datalists (when Create Internal Job modal is open without Direct Task modal) */}
@@ -1896,9 +2020,19 @@ export const JobRequestsList: React.FC = () => {
               <div className="p-6 md:p-8 space-y-4 overflow-y-auto flex-1">
               {/* 1. WORK TITLE */}
               <div>
-                <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                  WORK TITLE <span className="text-rose-500">*</span>
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                    WORK TITLE <span className="text-rose-500">*</span>
+                  </label>
+                  <AiRewriteButton
+                    value={selfTitle}
+                    onChange={setSelfTitle}
+                    field="title"
+                    context={{ workNature: selfWorkNature }}
+                    accent="purple"
+                    disabled={submittingSelf}
+                  />
+                </div>
                 <input
                   type="text"
                   placeholder="e.g., Monthly CDI Portal Server Maintenance..."
@@ -2374,9 +2508,19 @@ export const JobRequestsList: React.FC = () => {
 
               {/* 6. WORK DETAILS & OUTCOME SUMMARY */}
               <div>
-                <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                  WORK DETAILS & OUTCOME SUMMARY
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                    WORK DETAILS & OUTCOME SUMMARY
+                  </label>
+                  <AiRewriteButton
+                    value={selfDescription}
+                    onChange={setSelfDescription}
+                    field="summary"
+                    context={{ title: selfTitle, workNature: selfWorkNature }}
+                    accent="purple"
+                    disabled={submittingSelf}
+                  />
+                </div>
                 <textarea
                   rows={3}
                   placeholder="Describe key activities performed and final results..."
@@ -2718,9 +2862,19 @@ export const JobRequestsList: React.FC = () => {
 
               {/* Title */}
               <div>
-                <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                  Job / Task Title <span className="text-rose-500">*</span>
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                    Job / Task Title <span className="text-rose-500">*</span>
+                  </label>
+                  <AiRewriteButton
+                    value={interUnitTitle}
+                    onChange={setInterUnitTitle}
+                    field="title"
+                    context={{ workNature: 'deliverable' }}
+                    accent="purple"
+                    disabled={interUnitSubmitting}
+                  />
+                </div>
                 <input
                   type="text"
                   required
@@ -2843,9 +2997,19 @@ export const JobRequestsList: React.FC = () => {
 
               {/* Description & Requirements */}
               <div>
-                <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                  Requirements / Description
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                    Requirements / Description
+                  </label>
+                  <AiRewriteButton
+                    value={interUnitDescription}
+                    onChange={setInterUnitDescription}
+                    field="summary"
+                    context={{ title: interUnitTitle, workNature: 'deliverable' }}
+                    accent="purple"
+                    disabled={interUnitSubmitting}
+                  />
+                </div>
                 <textarea
                   rows={4}
                   placeholder="Detail what deliverables are needed, dimensions, file formats, guidelines..."
@@ -2853,6 +3017,16 @@ export const JobRequestsList: React.FC = () => {
                   onChange={(e) => setInterUnitDescription(e.target.value)}
                   className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800 focus:bg-white focus:border-indigo-600 focus:outline-none transition-all resize-none"
                 ></textarea>
+              </div>
+
+              <div className="pt-1">
+                <AttachmentFilePicker
+                  files={interUnitAttachments}
+                  onChange={setInterUnitAttachments}
+                  links={interUnitLinks}
+                  onLinksChange={setInterUnitLinks}
+                  disabled={interUnitSubmitting}
+                />
               </div>
               </div>
 

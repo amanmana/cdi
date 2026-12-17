@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { D1Database } from '@cloudflare/workers-types';
 import { AuthUser, verifyToken, hashPassword } from '../auth';
+import { MailerEnv } from '../utils/mailer';
+import { getMiHubSettings, dispatchToMiHub } from '../utils/mihubSync';
 
 type Env = {
   Bindings: {
@@ -1383,6 +1385,67 @@ admin.post('/settings', async (c) => {
   return c.json({ success: true, message: 'Settings saved' });
 });
 
+// POST /api/admin/mihub-test - Send a test payload to Power Automate (Admin/Director only)
+admin.post('/mihub-test', async (c) => {
+  const user = c.get('user');
+  if (user.role !== 'admin' && user.role !== 'director') {
+    return c.json({ error: 'Unauthorized: Only Admin or Director can test MI-HUB integration.' }, 403);
+  }
+
+  const db = c.env.DB;
+  const settings = await getMiHubSettings(db);
+  const origin = new URL(c.req.url).origin;
+  const today = new Date().toISOString().slice(0, 10);
+
+  const testPayload = {
+    ticket_no: 'TEST-MIHUB',
+    job_request_id: 0,
+    ccirequest_url: `${origin}/portal/settings?tab=mihub`,
+    event_title: '[TEST] CCI Portal to MI-HUB Power Automate Sync Verification',
+    description:
+      'This is an automated test record sent from ccirequest.com System Settings to verify the Microsoft Power Automate to SharePoint MI-HUB List integration. You may safely delete this test item.',
+    venue: 'Dewan Utama MIMOS (Test)',
+    start_date: today,
+    start_time: '09:00',
+    start_datetime: `${today}T09:00:00`,
+    end_date: today,
+    end_time: '12:00',
+    end_datetime: `${today}T12:00:00`,
+    event_category: 'Seminar',
+    banner_image_url: '',
+    requestor_name: user.name,
+    requestor_email: user.email,
+    pic_name: user.name,
+    pic_email: user.email,
+    internal_attendees: user.email,
+    expected_attendance: 50,
+    photographer: true,
+    emcee: true,
+    social_media_coverage: true,
+    press_media_release: false,
+    artwork: 'Test Artwork Scope: Event Poster & Digital Backdrop',
+    equipment_logistics: 'Supporting Equipment: PA System, Microphone, Projector\nLogistics Arrangement: Venue Setup',
+    additional_remarks: `CCI Ticket Ref: #TEST-MIHUB\nTriggered via System Settings Test Button`,
+    slt_mexco_approved: 'No',
+    supporting_documents: [],
+  };
+
+  const result = await dispatchToMiHub({
+    settings,
+    payload: testPayload,
+    db,
+    mailerEnv: c.env as unknown as MailerEnv,
+    triggeredBy: `${user.name} (${user.email})`,
+    isTest: true,
+  });
+
+  if (!result.ok) {
+    return c.json({ error: result.message }, (result.status && result.status >= 400 && result.status < 600 ? result.status : 502) as any);
+  }
+
+  return c.json({ success: true, message: result.message, mode: settings.mode });
+});
+
 // Upload Dashboard Banner Image to R2
 admin.post('/dashboard-banner-upload', async (c) => {
   const user = c.get('user');
@@ -1774,6 +1837,222 @@ admin.post('/backup/import', async (c) => {
   } catch (err: any) {
     console.error('Failed to restore database from backup:', err);
     return c.json({ error: err?.message || 'Failed to restore database.' }, 500);
+  }
+});
+
+// =========================================================================
+// R2 ATTACHMENT STORAGE MANAGER & CLEANUP (Admin Only)
+// =========================================================================
+async function ensureAdminAttachmentsTable(db: D1Database) {
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS job_attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_request_id INTEGER NOT NULL,
+      r2_key TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      file_type TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      uploaded_by_user_id INTEGER,
+      uploaded_by_name TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (job_request_id) REFERENCES job_requests(id) ON DELETE CASCADE
+    )
+  `).run();
+}
+
+// GET /api/admin/storage-summary - View R2 attachment storage usage & cleanable projects
+admin.get('/storage-summary', async (c) => {
+  const user = c.get('user');
+  if (!user || !['admin', 'director'].includes(user.role)) {
+    return c.json({ error: 'Unauthorized: Only Admin or Director can view storage summary.' }, 403);
+  }
+
+  const db = c.env.DB;
+  await ensureAdminAttachmentsTable(db);
+
+  try {
+    const totals = await db.prepare(`
+      SELECT
+        COUNT(*) as total_files,
+        COALESCE(SUM(file_size), 0) as total_bytes,
+        COALESCE(SUM(CASE WHEN file_type = 'image' THEN 1 ELSE 0 END), 0) as image_count,
+        COALESCE(SUM(CASE WHEN file_type = 'image' THEN file_size ELSE 0 END), 0) as image_bytes,
+        COALESCE(SUM(CASE WHEN file_type = 'document' THEN 1 ELSE 0 END), 0) as doc_count,
+        COALESCE(SUM(CASE WHEN file_type = 'document' THEN file_size ELSE 0 END), 0) as doc_bytes
+      FROM job_attachments
+      WHERE file_type IN ('image', 'document') AND r2_key != ''
+    `).first<any>();
+
+    const getCleanableStats = async (days: number) => {
+      const dateCondition = days > 0 ? `AND datetime(COALESCE(j.updated_at, j.created_at)) <= datetime('now', '-${days} days')` : '';
+      const row = await db.prepare(`
+        SELECT COUNT(a.id) as files, COALESCE(SUM(a.file_size), 0) as bytes, COUNT(DISTINCT a.job_request_id) as projects
+        FROM job_attachments a
+        INNER JOIN job_requests j ON j.id = a.job_request_id
+        WHERE j.status IN ('completed', 'cancelled', 'rejected')
+          AND a.file_type IN ('image', 'document') AND a.r2_key != ''
+        ${dateCondition}
+      `).first<any>();
+      return {
+        files: Number(row?.files || 0),
+        bytes: Number(row?.bytes || 0),
+        projects: Number(row?.projects || 0),
+      };
+    };
+
+    const [allCompleted, older90, older180, older365] = await Promise.all([
+      getCleanableStats(0),
+      getCleanableStats(90),
+      getCleanableStats(180),
+      getCleanableStats(365),
+    ]);
+
+    const { results: topProjects } = await db.prepare(`
+      SELECT
+        j.id as job_request_id,
+        j.ticket_no,
+        j.title,
+        j.status,
+        j.unit,
+        COALESCE(j.updated_at, j.created_at) as last_updated,
+        COUNT(a.id) as file_count,
+        COALESCE(SUM(a.file_size), 0) as total_bytes
+      FROM job_attachments a
+      INNER JOIN job_requests j ON j.id = a.job_request_id
+      WHERE a.file_type IN ('image', 'document') AND a.r2_key != ''
+      GROUP BY j.id
+      ORDER BY total_bytes DESC
+      LIMIT 15
+    `).all<any>();
+
+    return c.json({
+      success: true,
+      quota_bytes: 10 * 1024 * 1024 * 1024, // 10 GB R2 Free Tier
+      totals: {
+        total_files: Number(totals?.total_files || 0),
+        total_bytes: Number(totals?.total_bytes || 0),
+        image_count: Number(totals?.image_count || 0),
+        image_bytes: Number(totals?.image_bytes || 0),
+        doc_count: Number(totals?.doc_count || 0),
+        doc_bytes: Number(totals?.doc_bytes || 0),
+      },
+      cleanable: {
+        all_completed: allCompleted,
+        older_90_days: older90,
+        older_180_days: older180,
+        older_365_days: older365,
+      },
+      top_projects: topProjects || [],
+    });
+  } catch (err: any) {
+    console.error('Failed to compute storage summary:', err);
+    return c.json({ error: err?.message || 'Failed to compute storage summary.' }, 500);
+  }
+});
+
+// POST /api/admin/storage-cleanup - Delete old R2 attachments while preserving D1 project records
+admin.post('/storage-cleanup', async (c) => {
+  const user = c.get('user');
+  if (!user || user.role !== 'admin') {
+    return c.json({ error: 'Unauthorized: Only Admin can run storage cleanup.' }, 403);
+  }
+
+  const db = c.env.DB;
+  await ensureAdminAttachmentsTable(db);
+
+  try {
+    const body = await c.req.json();
+    const mode = body.mode as 'completed_older_than' | 'project';
+    const days = Number(body.days ?? 180);
+    const jobRequestId = Number(body.job_request_id || 0);
+
+    let rows: any[] = [];
+
+    if (mode === 'project' && jobRequestId > 0) {
+      const res = await db.prepare(`
+        SELECT id, job_request_id, r2_key, file_size
+        FROM job_attachments
+        WHERE job_request_id = ? AND file_type IN ('image', 'document') AND r2_key != ''
+      `).bind(jobRequestId).all<any>();
+      rows = res.results || [];
+    } else if (mode === 'completed_older_than') {
+      const safeDays = [0, 90, 180, 365].includes(days) ? days : 180;
+      const dateCondition = safeDays > 0 ? `AND datetime(COALESCE(j.updated_at, j.created_at)) <= datetime('now', '-${safeDays} days')` : '';
+      const res = await db.prepare(`
+        SELECT a.id, a.job_request_id, a.r2_key, a.file_size
+        FROM job_attachments a
+        INNER JOIN job_requests j ON j.id = a.job_request_id
+        WHERE j.status IN ('completed', 'cancelled', 'rejected')
+          AND a.file_type IN ('image', 'document') AND a.r2_key != ''
+        ${dateCondition}
+      `).all<any>();
+      rows = res.results || [];
+    } else {
+      return c.json({ error: 'Invalid cleanup mode.' }, 400);
+    }
+
+    if (rows.length === 0) {
+      return c.json({
+        success: true,
+        deleted_files: 0,
+        freed_bytes: 0,
+        affected_projects: 0,
+        message: 'No matching attachments found to clean up.',
+      });
+    }
+
+    // Delete objects from R2 in batches
+    const CHUNK = 20;
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      const slice = rows.slice(i, i + CHUNK);
+      await Promise.all(slice.map((r) => c.env.R2.delete(r.r2_key).catch(() => {})));
+    }
+
+    // Group by project for Activity History logging
+    const perProject = new Map<number, { count: number; bytes: number }>();
+    let freedBytes = 0;
+    for (const r of rows) {
+      freedBytes += Number(r.file_size || 0);
+      const prev = perProject.get(r.job_request_id) || { count: 0, bytes: 0 };
+      prev.count += 1;
+      prev.bytes += Number(r.file_size || 0);
+      perProject.set(r.job_request_id, prev);
+    }
+
+    // Delete rows from job_attachments
+    const deleteStmts = rows.map((r) => db.prepare('DELETE FROM job_attachments WHERE id = ?').bind(r.id));
+    for (let i = 0; i < deleteStmts.length; i += 50) {
+      await db.batch(deleteStmts.slice(i, i + 50));
+    }
+
+    // Record cleanup audit log in each affected project's Activity History
+    const logStmts = Array.from(perProject.entries()).map(([projId, info]) => {
+      const mb = (info.bytes / (1024 * 1024)).toFixed(2);
+      return db.prepare(`
+        INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, comment, created_at)
+        VALUES (?, 'ATTACHMENT_CLEANUP', ?, ?, ?, datetime('now', '+8 hours'))
+      `).bind(
+        projId,
+        user.id,
+        user.name,
+        `Storage Manager cleared ${info.count} archived attachment(s) (${mb} MB) to free R2 storage. Project record preserved.`
+      );
+    });
+    for (let i = 0; i < logStmts.length; i += 50) {
+      await db.batch(logStmts.slice(i, i + 50));
+    }
+
+    return c.json({
+      success: true,
+      deleted_files: rows.length,
+      freed_bytes: freedBytes,
+      affected_projects: perProject.size,
+      message: `Successfully cleared ${rows.length} attachment(s) across ${perProject.size} project(s).`,
+    });
+  } catch (err: any) {
+    console.error('Storage cleanup failed:', err);
+    return c.json({ error: err?.message || 'Storage cleanup failed.' }, 500);
   }
 });
 

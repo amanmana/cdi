@@ -82,7 +82,7 @@ export const ProjectsPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'pending' | 'completed' | 'on_hold' | 'cancelled'>('all');
 
   const isDirectorOrAdmin = user?.role === 'director' || user?.role === 'admin';
-  const canUpdateStatus = isDirectorOrAdmin || user?.role === 'manager' || user?.is_acting_manager;
+  const canUpdateStatus = isDirectorOrAdmin;
 
   const fetchProjects = async () => {
     if (!token) return;
@@ -265,8 +265,66 @@ export const ProjectsPage: React.FC = () => {
     <div className="space-y-6 antialiased">
       {/* Top Banner / Header */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl shadow-indigo-950/20 relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6">
+        {/* Decorative Right-Side Ambient Aurora Glow & Moving Starlight */}
+        <div className="pointer-events-none select-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          {/* Soft Breathing Aurora Glows on Right */}
+          <div className="mega-aurora-a absolute -top-20 right-10 w-80 h-80 rounded-full bg-gradient-to-br from-sky-400/25 via-indigo-500/20 to-transparent blur-3xl" />
+          <div className="mega-aurora-b absolute -bottom-24 right-44 w-72 h-72 rounded-full bg-gradient-to-tr from-violet-500/25 via-fuchsia-400/15 to-transparent blur-3xl" />
+
+          {/* Masked Right-Side Moving Starfield + Floating Glowing Stars */}
+          <div className="mega-constellation-layer absolute inset-0">
+            <div className="mega-banner-stars absolute inset-0 opacity-90" />
+
+            <svg
+              className="mega-constellation-svg absolute right-0 top-0 h-full w-full md:w-[68%] max-w-[780px]"
+              viewBox="0 0 720 200"
+              preserveAspectRatio="xMaxYMid slice"
+              fill="none"
+            >
+              <defs>
+                <radialGradient id="megaNodeHalo" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.65" />
+                  <stop offset="100%" stopColor="#67e8f9" stopOpacity="0" />
+                </radialGradient>
+                <radialGradient id="megaVioletHalo" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#c084fc" stopOpacity="0.65" />
+                  <stop offset="100%" stopColor="#c084fc" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+
+              {/* Glowing Twinkling Star Orbs */}
+              <g className="mega-node-twinkle" style={{ animationDelay: '0s' }}>
+                <circle cx="392" cy="62" r="14" fill="url(#megaNodeHalo)" />
+                <circle cx="392" cy="62" r="3.2" fill="#e0f2fe" />
+              </g>
+              <g className="mega-node-twinkle" style={{ animationDelay: '1.1s' }}>
+                <circle cx="528" cy="112" r="15" fill="url(#megaVioletHalo)" />
+                <circle cx="528" cy="112" r="3.4" fill="#f3e8ff" />
+              </g>
+              <g className="mega-node-twinkle" style={{ animationDelay: '2.2s' }}>
+                <circle cx="624" cy="64" r="13" fill="url(#megaNodeHalo)" />
+                <circle cx="624" cy="64" r="3" fill="#ffffff" />
+              </g>
+              <g className="mega-node-twinkle" style={{ animationDelay: '0.6s' }}>
+                <circle cx="295" cy="128" r="11" fill="url(#megaVioletHalo)" />
+                <circle cx="295" cy="128" r="2.6" fill="#e0e7ff" />
+              </g>
+
+              {/* Smaller Twinkling Stars */}
+              <circle cx="195" cy="82" r="2.2" fill="#c7d2fe" className="mega-node-twinkle" style={{ animationDelay: '1.5s' }} />
+              <circle cx="270" cy="38" r="2" fill="#a5f3fc" className="mega-node-twinkle" style={{ animationDelay: '2.6s' }} />
+              <circle cx="418" cy="156" r="2.2" fill="#ddd6fe" className="mega-node-twinkle" style={{ animationDelay: '1.8s' }} />
+              <circle cx="508" cy="42" r="2.3" fill="#bae6fd" className="mega-node-twinkle" style={{ animationDelay: '0.9s' }} />
+              <circle cx="565" cy="174" r="1.9" fill="#e0e7ff" className="mega-node-twinkle" style={{ animationDelay: '2.9s' }} />
+              <circle cx="652" cy="144" r="2.4" fill="#a5f3fc" className="mega-node-twinkle" style={{ animationDelay: '1.3s' }} />
+              <circle cx="698" cy="28" r="2" fill="#ffffff" className="mega-node-twinkle" style={{ animationDelay: '2.1s' }} />
+              <circle cx="708" cy="102" r="1.8" fill="#c4b5fd" className="mega-node-twinkle" style={{ animationDelay: '0.3s' }} />
+            </svg>
+          </div>
+        </div>
+
         <div className="relative z-10 space-y-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-blue-200 text-xs font-extrabold uppercase tracking-wider">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/10 text-blue-200 text-xs font-extrabold uppercase tracking-wider">
             <FolderKanban className="w-3.5 h-3.5" /> Project-as-a-Base Workspace
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
@@ -281,7 +339,7 @@ export const ProjectsPage: React.FC = () => {
           <button
             type="button"
             onClick={fetchProjects}
-            className="p-3 bg-white/10 hover:bg-white/20 text-white rounded-2xl transition-all shadow-sm flex items-center justify-center cursor-pointer"
+            className="p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-white rounded-2xl transition-all shadow-sm flex items-center justify-center cursor-pointer"
             title="Refresh list"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
