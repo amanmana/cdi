@@ -6386,6 +6386,10 @@ export const JobRequestDetail: React.FC = () => {
                                     );
                                   })}
                                 </div>
+                              ) : field.type === 'file' ? (
+                                <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200/80 text-[11px] font-semibold text-blue-800">
+                                  📎 Client-uploaded files are managed in the <strong>Project Attachments</strong> card on the right panel.
+                                </div>
                               ) : field.type === 'textarea' || (String(fv).length > 80 || String(fv).includes('\n')) ? (
                                 <textarea
                                   rows={2}
@@ -6406,7 +6410,40 @@ export const JobRequestDetail: React.FC = () => {
                             </div>
                           ) : (
                             <div>
-                              {field.type === 'radio' || field.type === 'select' ? (
+                              {field.type === 'file' ? (
+                                <div className="pt-0.5 flex flex-wrap gap-1.5">
+                                  {Array.isArray(fv) && fv.length > 0 ? (
+                                    fv.map((item: any, idx: number) => (
+                                      <a
+                                        key={idx}
+                                        href={item.download_url || item.url || '#'}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold transition-colors"
+                                      >
+                                        <span>📎</span>
+                                        <span className="truncate max-w-[200px]">{item.file_name || String(item)}</span>
+                                      </a>
+                                    ))
+                                  ) : fv && String(fv).trim() ? (
+                                    String(fv)
+                                      .split(',')
+                                      .map((name) => name.trim())
+                                      .filter(Boolean)
+                                      .map((name, idx) => (
+                                        <span
+                                          key={idx}
+                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-bold"
+                                        >
+                                          <span>📎</span>
+                                          <span className="truncate max-w-[220px]">{name}</span>
+                                        </span>
+                                      ))
+                                  ) : (
+                                    <span className="text-slate-400 italic text-xs font-normal">No files attached</span>
+                                  )}
+                                </div>
+                              ) : field.type === 'radio' || field.type === 'select' ? (
                                 <div className="pt-0.5">
                                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-50/80 border border-indigo-100/90 text-indigo-900 text-xs font-extrabold shadow-2xs">
                                     {String(fv) || <span className="text-slate-400 italic font-normal">No information provided</span>}

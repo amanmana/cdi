@@ -1,16 +1,39 @@
 import { Hono } from 'hono';
-import { D1Database } from '@cloudflare/workers-types';
+import { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import { sendGmail } from '../utils/mailer';
+import { createPublicUploadToken, verifyPublicUploadToken } from '../auth';
 
 type Env = {
   Bindings: {
     DB: D1Database;
+    R2: R2Bucket;
     TURNSTILE_SECRET_KEY: string;
     RESEND_API_KEY?: string;
     EMAIL_FROM?: string;
     EMAIL_REPLY_TO?: string;
   };
 };
+
+const MAX_PUBLIC_ATTACHMENTS_PER_JOB = 5;
+const MAX_PUBLIC_LINKS_PER_JOB = 5;
+const MAX_PUBLIC_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_PUBLIC_DOC_BYTES = 5 * 1024 * 1024;   // 5 MB
+const ALLOWED_PUBLIC_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp']);
+const ALLOWED_PUBLIC_DOC_EXTS = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv']);
+const ALLOWED_PUBLIC_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const ALLOWED_PUBLIC_DOC_MIMES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain',
+  'text/csv',
+  'application/csv',
+  'application/octet-stream',
+]);
 
 const publicApi = new Hono<Env>();
 
@@ -768,14 +791,362 @@ publicApi.post('/job-requests', async (c) => {
       console.error('Failed to send client confirmation email:', e);
     }
 
+    const uploadToken = await createPublicUploadToken(Number(requestId), client_name || 'Client');
+
     return c.json({
       success: true,
       ticket_no: ticketNo,
       id: requestId,
+      upload_token: uploadToken,
     });
   } catch (err: any) {
     console.error('Failed to insert job request:', err);
     return c.json({ error: 'Database insert failed: ' + err.message }, 500);
+  }
+});
+
+// POST /api/public/job-requests/:id/attachments - Upload client attachment to R2 using short-lived Turnstile-issued upload_token
+publicApi.post('/job-requests/:id/attachments', async (c) => {
+  const db = c.env.DB;
+  const r2 = c.env.R2;
+  const jobId = Number(c.req.param('id'));
+
+  if (!jobId || isNaN(jobId)) {
+    return c.json({ error: 'Invalid job request ID.' }, 400);
+  }
+
+  const authHeader = c.req.header('Authorization') || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!bearerToken) {
+    return c.json({ error: 'Missing upload authorization token.' }, 401);
+  }
+
+  const verified = await verifyPublicUploadToken(bearerToken, jobId);
+  if (!verified) {
+    return c.json({ error: 'Upload session expired or unauthorized.' }, 403);
+  }
+
+  const request = await db.prepare('SELECT id, additional_data FROM job_requests WHERE id = ?').bind(jobId).first<any>();
+  if (!request) {
+    return c.json({ error: 'Job request not found.' }, 404);
+  }
+
+  // Ensure job_attachments table exists
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS job_attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_request_id INTEGER NOT NULL,
+      r2_key TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      file_type TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      external_url TEXT,
+      uploaded_by_user_id INTEGER,
+      uploaded_by_name TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  const countRow = await db
+    .prepare("SELECT COUNT(*) as total FROM job_attachments WHERE job_request_id = ? AND file_type IN ('image', 'document')")
+    .bind(jobId)
+    .first<{ total: number }>();
+
+  if ((countRow?.total || 0) >= MAX_PUBLIC_ATTACHMENTS_PER_JOB) {
+    return c.json({ error: `Maximum limit of ${MAX_PUBLIC_ATTACHMENTS_PER_JOB} uploaded files per public submission reached.` }, 400);
+  }
+
+  try {
+    const formData = await c.req.formData();
+    const file = formData.get('file') as File | null;
+    const fieldLabel = String(formData.get('field_label') || '').trim();
+    const unitName = String(formData.get('unit_name') || '').trim();
+
+    if (!file || typeof file === 'string') {
+      return c.json({ error: 'No file provided.' }, 400);
+    }
+
+    const originalName = (file.name || 'attachment').replace(/[\r\n"]/g, '').trim();
+    const ext = originalName.split('.').pop()?.toLowerCase() || '';
+    const mimeType = (file.type || '').toLowerCase();
+
+    const isImage = ALLOWED_PUBLIC_IMAGE_EXTS.has(ext) && (!mimeType || ALLOWED_PUBLIC_IMAGE_MIMES.has(mimeType));
+    const isDoc = ALLOWED_PUBLIC_DOC_EXTS.has(ext) && (!mimeType || ALLOWED_PUBLIC_DOC_MIMES.has(mimeType));
+
+    if (!isImage && !isDoc) {
+      return c.json(
+        { error: `File type ".${ext || 'unknown'}" is not allowed. Accepted: JPG, PNG, WebP, PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV.` },
+        400
+      );
+    }
+
+    if (isImage && file.size > MAX_PUBLIC_IMAGE_BYTES) {
+      return c.json({ error: `Image "${originalName}" exceeds the 2 MB limit.` }, 400);
+    }
+    if (isDoc && file.size > MAX_PUBLIC_DOC_BYTES) {
+      return c.json({ error: `Document "${originalName}" exceeds the 5 MB limit.` }, 400);
+    }
+
+    const safeFileName = originalName
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .replace(/_+/g, '_')
+      .slice(0, 120);
+    const storedName = `${Date.now()}-${safeFileName}`;
+    const r2Key = `attachments/job-${jobId}/${storedName}`;
+    const resolvedMime = mimeType || (isImage ? 'image/webp' : 'application/octet-stream');
+    const fileType = isImage ? 'image' : 'document';
+
+    const buffer = await file.arrayBuffer();
+    await r2.put(r2Key, buffer, {
+      httpMetadata: {
+        contentType: resolvedMime,
+      },
+      customMetadata: {
+        originalName,
+        jobId: String(jobId),
+        uploadedBy: `${verified.client_name} (Client)`,
+      },
+    });
+
+    const uploaderLabel = `${verified.client_name} (Client)`;
+    const insertRes = await db.prepare(`
+      INSERT INTO job_attachments (job_request_id, r2_key, file_name, file_type, mime_type, file_size, uploaded_by_user_id, uploaded_by_name, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, datetime('now', '+8 hours'))
+    `).bind(
+      jobId,
+      r2Key,
+      originalName,
+      fileType,
+      resolvedMime,
+      file.size,
+      uploaderLabel
+    ).run();
+
+    const baseUrl = `/api/media/attachment/${jobId}/${encodeURIComponent(storedName)}`;
+    const downloadUrl = `${baseUrl}?download=1`;
+
+    await db.prepare(`
+      INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, comment, created_at)
+      VALUES (?, 'ATTACHMENT_ADDED', NULL, ?, ?, datetime('now', '+8 hours'))
+    `).bind(
+      jobId,
+      uploaderLabel,
+      `Client uploaded ${fileType}: "${originalName}"${fieldLabel ? ` (${fieldLabel})` : ''}`
+    ).run();
+
+    // Also link uploaded file metadata to the form field inside additional_data so it displays in Unit Specifications
+    if (fieldLabel) {
+      try {
+        let addObj: any = {};
+        if (request.additional_data) {
+          addObj = typeof request.additional_data === 'object' ? request.additional_data : JSON.parse(request.additional_data);
+        }
+        const fileEntry = {
+          id: insertRes.meta.last_row_id,
+          file_name: originalName,
+          file_type: fileType,
+          file_size: file.size,
+          url: baseUrl,
+          download_url: downloadUrl,
+        };
+
+        if (unitName && addObj.unit_specifications && addObj.unit_specifications[unitName]) {
+          const spec = addObj.unit_specifications[unitName];
+          if (!spec.custom_answers || typeof spec.custom_answers !== 'object') {
+            spec.custom_answers = {};
+          }
+          const existing = Array.isArray(spec.custom_answers[fieldLabel]) ? spec.custom_answers[fieldLabel] : [];
+          spec.custom_answers[fieldLabel] = [...existing, fileEntry];
+        } else {
+          if (!addObj.custom_fields || typeof addObj.custom_fields !== 'object') {
+            addObj.custom_fields = {};
+          }
+          const existing = Array.isArray(addObj.custom_fields[fieldLabel]) ? addObj.custom_fields[fieldLabel] : [];
+          addObj.custom_fields[fieldLabel] = [...existing, fileEntry];
+        }
+
+        await db.prepare('UPDATE job_requests SET additional_data = ? WHERE id = ?')
+          .bind(JSON.stringify(addObj), jobId)
+          .run();
+      } catch (specErr) {
+        console.warn('Could not link uploaded file to additional_data:', specErr);
+      }
+    }
+
+    return c.json({
+      success: true,
+      attachment: {
+        id: insertRes.meta.last_row_id,
+        job_request_id: jobId,
+        r2_key: r2Key,
+        file_name: originalName,
+        file_type: fileType,
+        mime_type: resolvedMime,
+        file_size: file.size,
+        uploaded_by_user_id: null,
+        uploaded_by_name: uploaderLabel,
+        url: baseUrl,
+        download_url: downloadUrl,
+      },
+    });
+  } catch (err: any) {
+    console.error('Public R2 upload failed:', err);
+    return c.json({ error: `Failed to upload attachment: ${err?.message || err}` }, 500);
+  }
+});
+
+// POST /api/public/job-requests/:id/attachments/link - Save client external cloud/video link using upload_token
+publicApi.post('/job-requests/:id/attachments/link', async (c) => {
+  const db = c.env.DB;
+  const jobId = Number(c.req.param('id'));
+
+  if (!jobId || isNaN(jobId)) {
+    return c.json({ error: 'Invalid job request ID.' }, 400);
+  }
+
+  const authHeader = c.req.header('Authorization') || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!bearerToken) {
+    return c.json({ error: 'Missing upload authorization token.' }, 401);
+  }
+
+  const verified = await verifyPublicUploadToken(bearerToken, jobId);
+  if (!verified) {
+    return c.json({ error: 'Upload session expired or unauthorized.' }, 403);
+  }
+
+  const request = await db.prepare('SELECT id, additional_data FROM job_requests WHERE id = ?').bind(jobId).first<any>();
+  if (!request) {
+    return c.json({ error: 'Job request not found.' }, 404);
+  }
+
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS job_attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_request_id INTEGER NOT NULL,
+      r2_key TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      file_type TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      external_url TEXT,
+      uploaded_by_user_id INTEGER,
+      uploaded_by_name TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  const countRow = await db
+    .prepare("SELECT COUNT(*) as total FROM job_attachments WHERE job_request_id = ? AND file_type = 'link'")
+    .bind(jobId)
+    .first<{ total: number }>();
+
+  if ((countRow?.total || 0) >= MAX_PUBLIC_LINKS_PER_JOB) {
+    return c.json({ error: `Maximum limit of ${MAX_PUBLIC_LINKS_PER_JOB} shared links per public submission reached.` }, 400);
+  }
+
+  try {
+    const body = await c.req.json();
+    let rawUrl = String(body?.url || '').trim();
+    const rawTitle = String(body?.title || '').trim();
+    const fieldLabel = String(body?.field_label || '').trim();
+    const unitName = String(body?.unit_name || '').trim();
+
+    if (!rawUrl) {
+      return c.json({ error: 'Please provide a valid URL.' }, 400);
+    }
+    if (!/^https?:\/\//i.test(rawUrl)) {
+      rawUrl = `https://${rawUrl}`;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return c.json({ error: 'Invalid URL format.' }, 400);
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return c.json({ error: 'Only http:// and https:// links are allowed.' }, 400);
+    }
+
+    const safeUrl = parsed.toString();
+    const label = (rawTitle || parsed.hostname.replace(/^www\./, '')).replace(/[\r\n"]/g, '').slice(0, 160);
+    const uploaderLabel = `${verified.client_name} (Client)`;
+
+    const insertRes = await db.prepare(`
+      INSERT INTO job_attachments (job_request_id, r2_key, file_name, file_type, mime_type, file_size, external_url, uploaded_by_user_id, uploaded_by_name, created_at)
+      VALUES (?, '', ?, 'link', 'text/uri-list', 0, ?, NULL, ?, datetime('now', '+8 hours'))
+    `).bind(
+      jobId,
+      label,
+      safeUrl,
+      uploaderLabel
+    ).run();
+
+    await db.prepare(`
+      INSERT INTO workflow_logs (job_request_id, action, actor_id, actor_name, comment, created_at)
+      VALUES (?, 'ATTACHMENT_ADDED', NULL, ?, ?, datetime('now', '+8 hours'))
+    `).bind(
+      jobId,
+      uploaderLabel,
+      `Client shared link: "${label}" (${safeUrl})${fieldLabel ? ` (${fieldLabel})` : ''}`
+    ).run();
+
+    if (fieldLabel) {
+      try {
+        let addObj: any = {};
+        if (request.additional_data) {
+          addObj = typeof request.additional_data === 'object' ? request.additional_data : JSON.parse(request.additional_data);
+        }
+        const linkEntry = {
+          id: insertRes.meta.last_row_id,
+          file_name: label,
+          file_type: 'link',
+          file_size: 0,
+          url: safeUrl,
+          download_url: safeUrl,
+        };
+
+        if (unitName && addObj.unit_specifications && addObj.unit_specifications[unitName]) {
+          const spec = addObj.unit_specifications[unitName];
+          if (!spec.custom_answers || typeof spec.custom_answers !== 'object') {
+            spec.custom_answers = {};
+          }
+          const existing = Array.isArray(spec.custom_answers[fieldLabel]) ? spec.custom_answers[fieldLabel] : [];
+          spec.custom_answers[fieldLabel] = [...existing, linkEntry];
+        } else {
+          if (!addObj.custom_fields || typeof addObj.custom_fields !== 'object') {
+            addObj.custom_fields = {};
+          }
+          const existing = Array.isArray(addObj.custom_fields[fieldLabel]) ? addObj.custom_fields[fieldLabel] : [];
+          addObj.custom_fields[fieldLabel] = [...existing, linkEntry];
+        }
+
+        await db.prepare('UPDATE job_requests SET additional_data = ? WHERE id = ?')
+          .bind(JSON.stringify(addObj), jobId)
+          .run();
+      } catch (specErr) {
+        console.warn('Could not link shared URL to additional_data:', specErr);
+      }
+    }
+
+    return c.json({
+      success: true,
+      attachment: {
+        id: insertRes.meta.last_row_id,
+        job_request_id: jobId,
+        file_name: label,
+        file_type: 'link',
+        external_url: safeUrl,
+        url: safeUrl,
+        download_url: safeUrl,
+      },
+    });
+  } catch (err: any) {
+    console.error('Public link attachment failed:', err);
+    return c.json({ error: `Failed to save link: ${err?.message || err}` }, 500);
   }
 });
 

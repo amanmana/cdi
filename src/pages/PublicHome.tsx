@@ -1,11 +1,57 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { AlertCircle, Check, CheckCircle2, Calendar, AlertTriangle, Sparkles, User, Mail, FileText, Layers, Send, Camera, ArrowLeft, ArrowRight } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Calendar, AlertTriangle, Sparkles, User, Mail, FileText, Layers, Send, Camera, ArrowLeft, ArrowRight, Upload, Paperclip, X, Link2, ExternalLink } from 'lucide-react';
 import { Turnstile } from '@marsidev/react-turnstile';
 import { DISABLE_TURNSTILE } from '../config/features';
 import { Footer } from '../components/Footer';
 import { OrgSelector, OrgSelection } from '../components/OrgSelector';
+import {
+  ALLOWED_ATTACHMENT_ACCEPT,
+  formatFileSize,
+  isImageFile,
+  prepareAttachmentForUpload,
+} from '../utils/imageCompressor';
+
+const MAX_PUBLIC_FILES_TOTAL = 5;
+const MAX_PUBLIC_LINKS_TOTAL = 5;
+const IMAGE_ONLY_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
+const DOC_ONLY_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv';
+const ALLOWED_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp']);
+const ALLOWED_DOC_EXTS = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv']);
+
+interface PendingPublicFile {
+  file: File;
+  previewUrl?: string;
+  originalSize: number;
+  compressed: boolean;
+  fieldLabel: string;
+  unitName: string;
+}
+
+interface PendingPublicLink {
+  url: string;
+  label: string;
+  badge: string;
+  fieldLabel: string;
+  unitName: string;
+}
+
+function getPublicLinkBadge(urlStr: string): { badge: string; host: string } {
+  let host = '';
+  try {
+    host = new URL(urlStr).hostname.replace(/^www\./, '').toLowerCase();
+  } catch {
+    host = '';
+  }
+  if (host.includes('drive.google.com') || host.includes('docs.google.com')) return { badge: 'DRIVE', host };
+  if (host.includes('onedrive') || host.includes('sharepoint') || host.includes('1drv.ms')) return { badge: 'ONEDRIVE', host };
+  if (host.includes('figma.com')) return { badge: 'FIGMA', host };
+  if (host.includes('canva.com')) return { badge: 'CANVA', host };
+  if (host.includes('youtube.com') || host.includes('youtu.be') || host.includes('vimeo.com') || host.includes('loom.com')) return { badge: 'VIDEO', host };
+  if (host.includes('dropbox.com') || host.includes('wetransfer.com') || host.includes('we.tl')) return { badge: 'SHARE', host };
+  return { badge: 'LINK', host: host || 'External Link' };
+}
 
 interface Unit {
   id: number;
@@ -101,6 +147,12 @@ export const PublicHome: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string>(DISABLE_TURNSTILE ? 'demo_turnstile_pass_token' : '');
+  const [unitFiles, setUnitFiles] = useState<Record<string, PendingPublicFile[]>>({});
+  const [unitLinks, setUnitLinks] = useState<Record<string, PendingPublicLink[]>>({});
+  const [linkDraftByKey, setLinkDraftByKey] = useState<Record<string, string>>({});
+  const [uploadProgressText, setUploadProgressText] = useState<string | null>(null);
+  const [fileErrorByKey, setFileErrorByKey] = useState<Record<string, string>>({});
+  const [dragOverFieldKey, setDragOverFieldKey] = useState<string | null>(null);
 
   useEffect(() => {
     // Only auto-fill if the logged-in user is a client.
@@ -346,8 +398,25 @@ export const PublicHome: React.FC = () => {
       return;
     }
 
+    // Validate required file attachment fields (accepts files OR shared cloud links)
+    for (const item of selectedItems) {
+      const publicFields = (item.form_schema || []).filter((f: any) => (f?.scope || 'public') !== 'internal');
+      for (const field of publicFields) {
+        if (field.type === 'file' && field.required) {
+          const fk = `${item.key}::${field.id}`;
+          const attachedFiles = unitFiles[fk] || [];
+          const attachedLinks = unitLinks[fk] || [];
+          if (attachedFiles.length === 0 && attachedLinks.length === 0) {
+            setError(`Please upload a file or add a link for "${field.label}" (${item.display_label || item.target_unit_name}).`);
+            return;
+          }
+        }
+      }
+    }
+
     setLoading(true);
     setError(null);
+    setUploadProgressText(null);
 
     try {
       const selectedServicesPayload = selectedItems.map((item) => ({
@@ -425,6 +494,67 @@ export const PublicHome: React.FC = () => {
 
       const data = await res.json();
       if (data.success && data.ticket_no) {
+        // Upload any attached files & shared links using the short-lived Turnstile-issued upload_token
+        const queuedFiles: PendingPublicFile[] = [];
+        const queuedLinks: PendingPublicLink[] = [];
+        for (const item of selectedItems) {
+          const publicFields = (item.form_schema || []).filter((f: any) => (f?.scope || 'public') !== 'internal');
+          for (const field of publicFields) {
+            if (field.type === 'file') {
+              const fk = `${item.key}::${field.id}`;
+              queuedFiles.push(...(unitFiles[fk] || []));
+              queuedLinks.push(...(unitLinks[fk] || []));
+            }
+          }
+        }
+
+        const totalUploads = queuedFiles.length + queuedLinks.length;
+        if (totalUploads > 0 && data.id && data.upload_token) {
+          let doneCount = 0;
+          for (const pf of queuedFiles) {
+            doneCount += 1;
+            setUploadProgressText(`Uploading attachment ${doneCount} of ${totalUploads}...`);
+            try {
+              const fd = new FormData();
+              fd.append('file', pf.file);
+              fd.append('field_label', pf.fieldLabel);
+              fd.append('unit_name', pf.unitName);
+              await fetch(`/api/public/job-requests/${data.id}/attachments`, {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${data.upload_token}`,
+                },
+                body: fd,
+              });
+            } catch (uploadErr) {
+              console.warn('Public attachment upload failed for', pf.file.name, uploadErr);
+            }
+          }
+
+          for (const pl of queuedLinks) {
+            doneCount += 1;
+            setUploadProgressText(`Saving shared link ${doneCount} of ${totalUploads}...`);
+            try {
+              await fetch(`/api/public/job-requests/${data.id}/attachments/link`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${data.upload_token}`,
+                },
+                body: JSON.stringify({
+                  url: pl.url,
+                  title: pl.label,
+                  field_label: pl.fieldLabel,
+                  unit_name: pl.unitName,
+                }),
+              });
+            } catch (linkErr) {
+              console.warn('Public link save failed for', pl.url, linkErr);
+            }
+          }
+        }
+
+        setUploadProgressText(null);
         navigate(`/track/${data.ticket_no}?submitted=true`);
         return;
       } else {
@@ -1081,7 +1211,7 @@ export const PublicHome: React.FC = () => {
                                     : typeof (field as any).options === 'string'
                                     ? (field as any).options.split(',').map((o: string) => o.trim()).filter(Boolean)
                                     : [];
-                                  const isWide = field.type === 'textarea' || field.type === 'radio' || field.type === 'checkbox';
+                                  const isWide = field.type === 'textarea' || field.type === 'radio' || field.type === 'checkbox' || field.type === 'file';
 
                                   return (
                                     <div key={field.id} className={`form-control ${isWide ? 'md:col-span-2' : ''}`}>
@@ -1212,7 +1342,360 @@ export const PublicHome: React.FC = () => {
                                         />
                                       )}
 
-                                      {!['select', 'radio', 'checkbox', 'text', 'textarea', 'date', 'number'].includes(field.type) && (
+                                      {field.type === 'file' && (() => {
+                                        const fieldKey = `${item.key}::${field.id}`;
+                                        const currentFiles = unitFiles[fieldKey] || [];
+                                        const currentLinks = unitLinks[fieldKey] || [];
+                                        const linkDraft = linkDraftByKey[fieldKey] || '';
+                                        const acceptCat: 'all' | 'images' | 'documents' = (field as any).accept_category || 'all';
+                                        const maxForField = Math.min(5, Math.max(1, Number((field as any).max_files) || 3));
+                                        const totalSelectedAcrossTicket = Object.values(unitFiles).reduce((sum, arr) => sum + arr.length, 0);
+                                        const totalLinksAcrossTicket = Object.values(unitLinks).reduce((sum, arr) => sum + arr.length, 0);
+                                        const remainingTicketSlots = Math.max(0, MAX_PUBLIC_FILES_TOTAL - totalSelectedAcrossTicket);
+                                        const acceptAttr =
+                                          acceptCat === 'images'
+                                            ? IMAGE_ONLY_ACCEPT
+                                            : acceptCat === 'documents'
+                                            ? DOC_ONLY_ACCEPT
+                                            : ALLOWED_ATTACHMENT_ACCEPT;
+                                        const hintLabel =
+                                          acceptCat === 'images'
+                                            ? 'JPG, PNG, WebP (≤2MB, auto-compressed)'
+                                            : acceptCat === 'documents'
+                                            ? 'PDF, Word, Excel, PPT, TXT, CSV (≤5MB)'
+                                            : 'Images ≤2MB (auto-compressed) • Docs ≤5MB';
+
+                                        const handlePickFiles = async (rawFiles: FileList | null) => {
+                                          if (!rawFiles || rawFiles.length === 0) return;
+                                          setFileErrorByKey((prev) => ({ ...prev, [fieldKey]: '' }));
+
+                                          const nextList = [...currentFiles];
+                                          let currentTotal = totalSelectedAcrossTicket;
+                                          const errs: string[] = [];
+
+                                          for (const raw of Array.from(rawFiles)) {
+                                            if (nextList.length >= maxForField) {
+                                              errs.push(`Maximum ${maxForField} file(s) allowed for "${field.label}".`);
+                                              break;
+                                            }
+                                            if (currentTotal >= MAX_PUBLIC_FILES_TOTAL) {
+                                              errs.push(`Maximum ${MAX_PUBLIC_FILES_TOTAL} files total per submission reached.`);
+                                              break;
+                                            }
+
+                                            const ext = raw.name.split('.').pop()?.toLowerCase() || '';
+                                            const imgOk = ALLOWED_IMAGE_EXTS.has(ext);
+                                            const docOk = ALLOWED_DOC_EXTS.has(ext);
+
+                                            if (acceptCat === 'images' && !imgOk) {
+                                              errs.push(`"${raw.name}" is not a supported image (JPG, PNG, WebP only).`);
+                                              continue;
+                                            }
+                                            if (acceptCat === 'documents' && !docOk) {
+                                              errs.push(`"${raw.name}" is not a supported document (PDF, Office, TXT, CSV only).`);
+                                              continue;
+                                            }
+                                            if (!imgOk && !docOk) {
+                                              errs.push(`"${raw.name}" is not allowed. Please paste your OneDrive / Google Drive / Canva / Figma link in the bar above instead.`);
+                                              continue;
+                                            }
+
+                                            try {
+                                              const prepared = await prepareAttachmentForUpload(raw);
+                                              nextList.push({
+                                                file: prepared.file,
+                                                previewUrl: isImageFile(prepared.file) ? URL.createObjectURL(prepared.file) : undefined,
+                                                originalSize: prepared.originalSize,
+                                                compressed: prepared.compressed,
+                                                fieldLabel: field.label,
+                                                unitName: item.target_unit_name,
+                                              });
+                                              currentTotal += 1;
+                                            } catch (prepErr: any) {
+                                              errs.push(prepErr?.message || `Could not process "${raw.name}".`);
+                                            }
+                                          }
+
+                                          setUnitFiles((prev) => ({ ...prev, [fieldKey]: nextList }));
+                                          handleUnitFieldChange(
+                                            item.key,
+                                            field.id,
+                                            nextList.map((x) => x.file.name).join(', ')
+                                          );
+                                          if (errs.length > 0) {
+                                            setFileErrorByKey((prev) => ({ ...prev, [fieldKey]: errs[0] }));
+                                          }
+                                        };
+
+                                        const syncFieldSummary = (filesArr: PendingPublicFile[], linksArr: PendingPublicLink[]) => {
+                                          const parts = [
+                                            ...filesArr.map((x) => x.file.name),
+                                            ...linksArr.map((x) => x.url),
+                                          ];
+                                          handleUnitFieldChange(item.key, field.id, parts.join(', '));
+                                        };
+
+                                        const handleRemoveFile = (idx: number) => {
+                                          const target = currentFiles[idx];
+                                          if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+                                          const nextList = currentFiles.filter((_, i) => i !== idx);
+                                          setUnitFiles((prev) => ({ ...prev, [fieldKey]: nextList }));
+                                          syncFieldSummary(nextList, currentLinks);
+                                          setFileErrorByKey((prev) => ({ ...prev, [fieldKey]: '' }));
+                                        };
+
+                                        const handleAddLink = () => {
+                                          const trimmed = linkDraft.trim();
+                                          if (!trimmed) return;
+                                          setFileErrorByKey((prev) => ({ ...prev, [fieldKey]: '' }));
+
+                                          if (totalLinksAcrossTicket >= MAX_PUBLIC_LINKS_TOTAL) {
+                                            setFileErrorByKey((prev) => ({
+                                              ...prev,
+                                              [fieldKey]: `Maximum ${MAX_PUBLIC_LINKS_TOTAL} shared links per submission reached.`,
+                                            }));
+                                            return;
+                                          }
+
+                                          let normalizedUrl = trimmed;
+                                          if (!/^https?:\/\//i.test(normalizedUrl)) {
+                                            normalizedUrl = `https://${normalizedUrl}`;
+                                          }
+
+                                          let parsed: URL;
+                                          try {
+                                            parsed = new URL(normalizedUrl);
+                                            if (!parsed.hostname.includes('.')) throw new Error('Invalid host');
+                                          } catch {
+                                            setFileErrorByKey((prev) => ({
+                                              ...prev,
+                                              [fieldKey]: 'Please enter a valid URL (e.g. https://onedrive.live.com/... or https://drive.google.com/...).',
+                                            }));
+                                            return;
+                                          }
+
+                                          const safeUrl = parsed.toString();
+                                          if (currentLinks.some((l) => l.url === safeUrl)) {
+                                            setFileErrorByKey((prev) => ({
+                                              ...prev,
+                                              [fieldKey]: 'This link has already been added.',
+                                            }));
+                                            return;
+                                          }
+
+                                          const { badge, host } = getPublicLinkBadge(safeUrl);
+                                          const nextLinks: PendingPublicLink[] = [
+                                            ...currentLinks,
+                                            {
+                                              url: safeUrl,
+                                              label: host,
+                                              badge,
+                                              fieldLabel: field.label,
+                                              unitName: item.target_unit_name,
+                                            },
+                                          ];
+                                          setUnitLinks((prev) => ({ ...prev, [fieldKey]: nextLinks }));
+                                          setLinkDraftByKey((prev) => ({ ...prev, [fieldKey]: '' }));
+                                          syncFieldSummary(currentFiles, nextLinks);
+                                        };
+
+                                        const handleRemoveLink = (idx: number) => {
+                                          const nextLinks = currentLinks.filter((_, i) => i !== idx);
+                                          setUnitLinks((prev) => ({ ...prev, [fieldKey]: nextLinks }));
+                                          syncFieldSummary(currentFiles, nextLinks);
+                                          setFileErrorByKey((prev) => ({ ...prev, [fieldKey]: '' }));
+                                        };
+
+                                        const isDropDisabled = currentFiles.length >= maxForField || remainingTicketSlots <= 0;
+                                        const isDraggingHere = dragOverFieldKey === fieldKey;
+
+                                        return (
+                                          <div className="space-y-2">
+                                            <label
+                                              onDragEnter={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                if (!isDropDisabled) setDragOverFieldKey(fieldKey);
+                                              }}
+                                              onDragOver={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                if (!isDropDisabled && dragOverFieldKey !== fieldKey) {
+                                                  setDragOverFieldKey(fieldKey);
+                                                }
+                                              }}
+                                              onDragLeave={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                if (dragOverFieldKey === fieldKey) setDragOverFieldKey(null);
+                                              }}
+                                              onDrop={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                setDragOverFieldKey(null);
+                                                if (!isDropDisabled && e.dataTransfer?.files?.length) {
+                                                  handlePickFiles(e.dataTransfer.files);
+                                                }
+                                              }}
+                                              className={`flex flex-col items-center justify-center gap-1.5 p-4 rounded-xl border-2 border-dashed transition-all cursor-pointer ${
+                                                isDropDisabled
+                                                  ? 'border-slate-200 bg-slate-100/70 opacity-65 cursor-not-allowed'
+                                                  : isDraggingHere
+                                                  ? 'border-blue-500 bg-blue-100/70 scale-[1.01] shadow-sm'
+                                                  : 'border-blue-200 bg-blue-50/30 hover:bg-blue-50/70 hover:border-blue-400'
+                                              }`}
+                                            >
+                                              <input
+                                                type="file"
+                                                accept={acceptAttr}
+                                                multiple={maxForField > 1}
+                                                disabled={isDropDisabled}
+                                                className="hidden"
+                                                onChange={(e) => {
+                                                  handlePickFiles(e.target.files);
+                                                  e.target.value = '';
+                                                }}
+                                              />
+                                              <div className={`w-8 h-8 rounded-full border flex items-center justify-center shadow-2xs transition-colors ${
+                                                isDraggingHere
+                                                  ? 'bg-blue-600 border-blue-600 text-white'
+                                                  : 'bg-white border-blue-200 text-blue-600'
+                                              }`}>
+                                                <Upload className="w-4 h-4" />
+                                              </div>
+                                              <div className="text-xs font-bold text-slate-700 text-center">
+                                                {isDraggingHere
+                                                  ? 'Drop files here to attach'
+                                                  : field.placeholder || 'Drag & drop files here or click to browse'}
+                                              </div>
+                                              <div className="text-[10px] text-slate-500 text-center">
+                                                {hintLabel} • {currentFiles.length}/{maxForField} selected
+                                              </div>
+                                            </label>
+
+                                            {/* Inline + Add Link Bar for large videos / ZIP / cloud files */}
+                                            <div className="flex items-center gap-2 pt-0.5">
+                                              <div className="relative flex-1">
+                                                <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                                <input
+                                                  type="text"
+                                                  value={linkDraft}
+                                                  onChange={(e) => setLinkDraftByKey((prev) => ({ ...prev, [fieldKey]: e.target.value }))}
+                                                  onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                      e.preventDefault();
+                                                      handleAddLink();
+                                                    }
+                                                  }}
+                                                  placeholder="Or paste OneDrive / Google Drive / Canva / Figma / Video link..."
+                                                  disabled={totalLinksAcrossTicket >= MAX_PUBLIC_LINKS_TOTAL}
+                                                  className="input input-bordered input-sm w-full h-10 pl-8 pr-3 bg-white border-slate-200 rounded-xl text-xs font-medium focus:border-blue-500 focus:outline-none"
+                                                />
+                                              </div>
+                                              <button
+                                                type="button"
+                                                onClick={handleAddLink}
+                                                disabled={!linkDraft.trim() || totalLinksAcrossTicket >= MAX_PUBLIC_LINKS_TOTAL}
+                                                className="btn btn-sm h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white border-none text-xs font-bold shrink-0"
+                                              >
+                                                + Add Link
+                                              </button>
+                                            </div>
+
+                                            {fileErrorByKey[fieldKey] && (
+                                              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 flex items-start gap-1.5">
+                                                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600" />
+                                                <span>{fileErrorByKey[fieldKey]}</span>
+                                              </div>
+                                            )}
+
+                                            {(currentFiles.length > 0 || currentLinks.length > 0) && (
+                                              <div className="space-y-1.5">
+                                                {currentFiles.map((pf, idx) => (
+                                                  <div
+                                                    key={`${pf.file.name}-${idx}`}
+                                                    className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-white border border-slate-200 shadow-2xs"
+                                                  >
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                      {pf.previewUrl ? (
+                                                        <img
+                                                          src={pf.previewUrl}
+                                                          alt={pf.file.name}
+                                                          className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
+                                                        />
+                                                      ) : (
+                                                        <div className="w-9 h-9 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
+                                                          <Paperclip className="w-4 h-4" />
+                                                        </div>
+                                                      )}
+                                                      <div className="min-w-0">
+                                                        <div className="text-xs font-bold text-slate-800 truncate">{pf.file.name}</div>
+                                                        <div className="text-[10px] text-slate-400 font-medium flex items-center gap-1.5">
+                                                          <span>{formatFileSize(pf.file.size)}</span>
+                                                          {pf.compressed && pf.originalSize > pf.file.size && (
+                                                            <span className="text-emerald-600 font-bold">
+                                                              (compressed from {formatFileSize(pf.originalSize)})
+                                                            </span>
+                                                          )}
+                                                        </div>
+                                                      </div>
+                                                    </div>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => handleRemoveFile(idx)}
+                                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+                                                      title="Remove file"
+                                                    >
+                                                      <X className="w-3.5 h-3.5" />
+                                                    </button>
+                                                  </div>
+                                                ))}
+                                                {currentLinks.map((pl, idx) => (
+                                                  <div
+                                                    key={`${pl.url}-${idx}`}
+                                                    className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-white border border-indigo-200/80 shadow-2xs"
+                                                  >
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                      <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
+                                                        <Link2 className="w-4 h-4" />
+                                                      </div>
+                                                      <div className="min-w-0">
+                                                        <div className="flex items-center gap-1.5">
+                                                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 uppercase">
+                                                            {pl.badge}
+                                                          </span>
+                                                          <a
+                                                            href={pl.url}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="text-xs font-bold text-indigo-700 hover:underline truncate inline-flex items-center gap-1"
+                                                          >
+                                                            <span className="truncate">{pl.url}</span>
+                                                            <ExternalLink className="w-3 h-3 shrink-0" />
+                                                          </a>
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-400 font-medium">
+                                                          External cloud/reference link • 0 KB storage
+                                                        </div>
+                                                      </div>
+                                                    </div>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => handleRemoveLink(idx)}
+                                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+                                                      title="Remove link"
+                                                    >
+                                                      <X className="w-3.5 h-3.5" />
+                                                    </button>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
+
+                                      {!['select', 'radio', 'checkbox', 'text', 'textarea', 'date', 'number', 'file'].includes(field.type) && (
                                         <input
                                           type="text"
                                           required={field.required}
@@ -1296,7 +1779,10 @@ export const PublicHome: React.FC = () => {
                 className="btn btn-primary w-full h-14 normal-case text-base font-bold shadow-xl shadow-blue-500/25 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-700 hover:to-indigo-700 border-none text-white tracking-wider uppercase transition-all duration-200 hover:shadow-2xl hover:shadow-blue-500/35 hover:-translate-y-0.5 flex items-center justify-center gap-2.5"
               >
                 {loading ? (
-                  <span className="loading loading-spinner"></span>
+                  <>
+                    <span className="loading loading-spinner loading-sm"></span>
+                    {uploadProgressText && <span className="text-xs font-bold normal-case">{uploadProgressText}</span>}
+                  </>
                 ) : (
                   <>
                     <Send className="w-5 h-5" />

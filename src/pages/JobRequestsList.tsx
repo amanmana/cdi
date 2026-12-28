@@ -2471,7 +2471,13 @@ export const JobRequestsList: React.FC = () => {
                           </div>
                         )}
 
-                        {!['select', 'textarea', 'checkbox', 'radio'].includes(field.type) && (
+                        {field.type === 'file' && (
+                          <div className="p-2.5 rounded-xl bg-purple-50/70 border border-purple-200/80 text-[11px] font-semibold text-purple-800">
+                            📎 Use the <strong>Project Attachments</strong> panel after creating this task to upload files to Cloudflare R2.
+                          </div>
+                        )}
+
+                        {!['select', 'textarea', 'checkbox', 'radio', 'file'].includes(field.type) && (
                           <input
                             type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
                             value={selfCustomFields[field.id] || ''}

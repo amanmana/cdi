@@ -59,6 +59,36 @@ export async function verifyToken(token: string): Promise<AuthUser | null> {
   }
 }
 
+export async function createPublicUploadToken(jobId: number, clientName: string): Promise<string> {
+  return await new SignJWT({
+    scope: 'public_upload',
+    job_id: Number(jobId),
+    client_name: (clientName || 'Client').slice(0, 120),
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('10m')
+    .sign(JWT_SECRET);
+}
+
+export async function verifyPublicUploadToken(
+  token: string,
+  expectedJobId: number
+): Promise<{ job_id: number; client_name: string } | null> {
+  try {
+    const verified = await jwtVerify(token, JWT_SECRET);
+    const payload = verified.payload as any;
+    if (payload?.scope !== 'public_upload') return null;
+    if (Number(payload?.job_id) !== Number(expectedJobId)) return null;
+    return {
+      job_id: Number(payload.job_id),
+      client_name: String(payload.client_name || 'Client'),
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Simple WebCrypto-compatible hash/check helper
 export async function hashPassword(password: string): Promise<string> {
   const msgUint8 = new TextEncoder().encode(password);

@@ -56,6 +56,8 @@ interface SchemaField {
   required: boolean;
   placeholder?: string;
   scope?: 'public' | 'internal' | 'both';
+  accept_category?: 'all' | 'images' | 'documents';
+  max_files?: number;
 }
 
 const getFieldScope = (f: SchemaField | any): 'public' | 'internal' | 'both' => {
@@ -145,6 +147,8 @@ export const UnitsManagement: React.FC = () => {
   const [fieldOptions, setFieldOptions] = useState('');
   const [fieldRequired, setFieldRequired] = useState(false);
   const [fieldPlaceholder, setFieldPlaceholder] = useState('');
+  const [fieldAcceptCategory, setFieldAcceptCategory] = useState<'all' | 'images' | 'documents'>('all');
+  const [fieldMaxFiles, setFieldMaxFiles] = useState<number>(3);
   const [shareWithOtherForm, setShareWithOtherForm] = useState(false);
   const [editingFieldIndex, setEditingFieldIndex] = useState<number | null>(null);
   const [isSavingSchema, setIsSavingSchema] = useState(false);
@@ -819,6 +823,8 @@ export const UnitsManagement: React.FC = () => {
     setFieldOptions('');
     setFieldRequired(false);
     setFieldPlaceholder('');
+    setFieldAcceptCategory('all');
+    setFieldMaxFiles(3);
     setShareWithOtherForm(false);
   };
 
@@ -852,6 +858,12 @@ export const UnitsManagement: React.FC = () => {
       required: fieldRequired,
       placeholder: fieldPlaceholder.trim() || undefined,
       scope: targetScope,
+      ...(fieldType === 'file'
+        ? {
+            accept_category: fieldAcceptCategory,
+            max_files: Math.min(5, Math.max(1, Number(fieldMaxFiles) || 3)),
+          }
+        : {}),
     };
 
     if (editingFieldIndex !== null) {
@@ -874,6 +886,8 @@ export const UnitsManagement: React.FC = () => {
     setFieldOptions(field.options ? field.options.join(', ') : '');
     setFieldRequired(field.required);
     setFieldPlaceholder(field.placeholder || '');
+    setFieldAcceptCategory(field.accept_category || 'all');
+    setFieldMaxFiles(field.max_files || 3);
     setShareWithOtherForm(field.scope === 'both');
     setEditingFieldIndex(index);
   };
@@ -2130,8 +2144,47 @@ export const UnitsManagement: React.FC = () => {
                         <option value="select">Dropdown Select (Single Choice)</option>
                         <option value="radio">Radio Buttons (Single Choice)</option>
                         <option value="checkbox">Checkboxes (Multiple Choices)</option>
+                        <option value="file">File Attachment (Upload to R2)</option>
                       </select>
                     </div>
+
+                    {fieldType === 'file' && (
+                      <div className="space-y-3 p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl">
+                        <div>
+                          <label className="label text-[10px] font-bold text-blue-800 uppercase tracking-wider py-0.5">
+                            Allowed File Types
+                          </label>
+                          <select
+                            value={fieldAcceptCategory}
+                            onChange={(e) => setFieldAcceptCategory(e.target.value as any)}
+                            className="select select-bordered bg-white border-blue-200 rounded-xl w-full text-xs h-9 font-medium"
+                          >
+                            <option value="all">All Supported (Images &amp; Documents)</option>
+                            <option value="images">Images Only (JPG, PNG, WebP)</option>
+                            <option value="documents">Documents Only (PDF, Word, Excel, PPT, TXT, CSV)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="label text-[10px] font-bold text-blue-800 uppercase tracking-wider py-0.5">
+                            Max Files Allowed (Per Field)
+                          </label>
+                          <select
+                            value={fieldMaxFiles}
+                            onChange={(e) => setFieldMaxFiles(Number(e.target.value))}
+                            className="select select-bordered bg-white border-blue-200 rounded-xl w-full text-xs h-9 font-medium"
+                          >
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <option key={n} value={n}>
+                                Up to {n} {n === 1 ? 'file' : 'files'}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <p className="text-[10px] text-blue-700 leading-relaxed font-medium">
+                          Stored securely in Cloudflare R2. Images ≤2MB (auto-compressed to WebP), Documents ≤5MB. Max 5 files total per public ticket.
+                        </p>
+                      </div>
+                    )}
 
                     {['select', 'radio', 'checkbox'].includes(fieldType) && (
                       <div>
@@ -2423,7 +2476,21 @@ export const UnitsManagement: React.FC = () => {
                                               </label>
                                             ))}
                                           </div>
-                                        ) : f.type === 'checkbox' ? (
+                                        ) : f.type === 'file' ? (
+                                        <div className="p-4 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 text-center space-y-1">
+                                          <div className="text-xs font-bold text-slate-600">
+                                            📎 {f.placeholder || 'Click or drop reference files here'}
+                                          </div>
+                                          <div className="text-[10px] text-slate-400">
+                                            {f.accept_category === 'images'
+                                              ? 'JPG, PNG, WebP (≤2MB, auto-compressed)'
+                                              : f.accept_category === 'documents'
+                                              ? 'PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV (≤5MB)'
+                                              : 'Images ≤2MB (auto-compressed) • Docs ≤5MB'}{' '}
+                                            • Up to {f.max_files || 3} {(f.max_files || 3) === 1 ? 'file' : 'files'}
+                                          </div>
+                                        </div>
+                                      ) : f.type === 'checkbox' ? (
                                           <div className="flex flex-wrap gap-2 pt-1">
                                             {f.options?.map((opt, i) => (
                                               <span key={i} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-purple-200 bg-white text-[11px] font-semibold text-slate-700">
@@ -2431,6 +2498,18 @@ export const UnitsManagement: React.FC = () => {
                                                 {opt}
                                               </span>
                                             ))}
+                                          </div>
+                                        ) : f.type === 'file' ? (
+                                          <div className="p-3 rounded-xl border border-dashed border-purple-300 bg-white text-center space-y-1">
+                                            <div className="text-[11px] font-bold text-purple-700">📎 Click or Drop Files to Upload</div>
+                                            <div className="text-[10px] text-slate-400">
+                                              {f.accept_category === 'images'
+                                                ? 'Images (JPG, PNG, WebP ≤2MB)'
+                                                : f.accept_category === 'documents'
+                                                ? 'Documents (PDF, Office, TXT, CSV ≤5MB)'
+                                                : 'Images ≤2MB • Docs ≤5MB'}{' '}
+                                              • Max {f.max_files || 3} {(f.max_files || 3) === 1 ? 'file' : 'files'}
+                                            </div>
                                           </div>
                                         ) : (
                                           <input
@@ -2478,6 +2557,20 @@ export const UnitsManagement: React.FC = () => {
                                               {opt}
                                             </label>
                                           ))}
+                                        </div>
+                                      ) : f.type === 'file' ? (
+                                        <div className="p-4 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 text-center space-y-1">
+                                          <div className="text-xs font-bold text-slate-600">
+                                            📎 {f.placeholder || 'Click or drop reference files here'}
+                                          </div>
+                                          <div className="text-[10px] text-slate-400">
+                                            {f.accept_category === 'images'
+                                              ? 'JPG, PNG, WebP (≤2MB, auto-compressed)'
+                                              : f.accept_category === 'documents'
+                                              ? 'PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV (≤5MB)'
+                                              : 'Images ≤2MB (auto-compressed) • Docs ≤5MB'}{' '}
+                                            • Up to {f.max_files || 3} {(f.max_files || 3) === 1 ? 'file' : 'files'}
+                                          </div>
                                         </div>
                                       ) : f.type === 'checkbox' ? (
                                         <div className="flex flex-wrap gap-3 pt-1">
