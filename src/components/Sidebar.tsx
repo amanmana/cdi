@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LayoutDashboard, FileText, Users, FolderGit2, Settings, HardDrive, Shield, Globe, GitBranch, FolderKanban } from 'lucide-react';
+import { LayoutDashboard, FileText, Users, FolderGit2, Settings, HardDrive, Shield, Globe, GitBranch, FolderKanban, UserCheck } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
   const { user, token } = useAuth();
@@ -50,6 +50,7 @@ export const Sidebar: React.FC = () => {
     { to: '/portal/team', label: 'Team Members', icon: <Users className="w-5 h-5" />, roles: ['admin', 'manager'] },
     { to: '/portal/units', label: isHeadUnit ? 'Form' : 'Units & Org', icon: <FolderGit2 className="w-5 h-5" />, roles: ['admin'] },
     { to: '/portal/users', label: 'User Management', icon: <Shield className="w-5 h-5" />, roles: ['admin'] },
+    { to: '/portal/impersonate', label: 'Login As User', icon: <UserCheck className="w-5 h-5" />, roles: ['admin'] },
     { to: '/portal/settings', label: 'System Settings', icon: <Settings className="w-5 h-5" />, roles: ['admin'] },
     { to: '/portal/backup', label: 'Backup & Restore', icon: <HardDrive className="w-5 h-5" />, roles: ['admin'] },
   ];
@@ -125,7 +126,7 @@ export const Sidebar: React.FC = () => {
             <GitBranch className="w-5 h-5 text-slate-400" />
             <span>Changelogs</span>
             <span className="ml-auto text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100">
-              v1.17.0
+              v1.18.0
             </span>
           </Link>
         </li>

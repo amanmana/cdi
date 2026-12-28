@@ -39,6 +39,7 @@ import {
   ArrowRight,
   ChevronRight,
   Crown,
+  Mail,
 } from 'lucide-react';
 
 export const JobRequestDetail: React.FC = () => {
@@ -1375,6 +1376,74 @@ export const JobRequestDetail: React.FC = () => {
     request?.additional_data?.target_unit_head_name ||
     (data?.targetUnitHeads && data.targetUnitHeads.length > 0 ? data.targetUnitHeads[0].name : null);
 
+  // Preview of which units/services & Unit Head email recipients will be notified when this Manager approves
+  const managerApprovalPreview = (() => {
+    if (!isManagerActor || !request) return [];
+    const items: Array<{
+      unitName: string;
+      serviceName: string;
+      headName: string | null;
+      headEmail: string | null;
+    }> = [];
+
+    const unitAssignments = request?.additional_data?.unit_assignments;
+    const isAdminOrDirector = user?.role === 'admin' || user?.role === 'director';
+
+    const resolveUnitHead = (uName: string) => {
+      const clean = uName.toLowerCase().trim();
+      const found =
+        (data?.targetUnitHeads || []).find((h: any) => h.unit?.toLowerCase().trim() === clean) ||
+        (targetUnitHead?.unit?.toLowerCase().trim() === clean ? targetUnitHead : null) ||
+        (!unitAssignments || Object.keys(unitAssignments).length <= 1 ? targetUnitHead : null);
+      return {
+        headName: found?.name || null,
+        headEmail: found?.email || null,
+      };
+    };
+
+    if (unitAssignments && typeof unitAssignments === 'object' && Object.keys(unitAssignments).length > 0) {
+      for (const [uKey, uMeta] of Object.entries<any>(unitAssignments)) {
+        const targetUnit = (uMeta?.unit_name || uKey).trim();
+        const cleanTarget = targetUnit.toLowerCase();
+        const cleanKey = uKey.toLowerCase().trim();
+        const rTarget = uMeta?.routing_target || 'manager';
+        if (rTarget !== 'manager' || uMeta?.manager_approved || uMeta?.status === 'rejected') {
+          continue;
+        }
+        const belongsToMyDept =
+          isAdminOrDirector ||
+          managedUnits.some((mu) => {
+            const m = mu.toLowerCase().trim();
+            return m === cleanTarget || m === cleanKey || cleanKey.startsWith(m + ' —') || cleanKey.startsWith(m + ' (');
+          }) ||
+          (userDeptId && Number(uMeta?.department_id) === Number(userDeptId));
+
+        if (belongsToMyDept) {
+          const { headName, headEmail } = resolveUnitHead(targetUnit);
+          items.push({
+            unitName: targetUnit,
+            serviceName: uMeta?.service_name || uMeta?.display_label || request?.additional_data?.service_name || request?.service_type || targetUnit,
+            headName,
+            headEmail,
+          });
+        }
+      }
+    }
+
+    // Fallback for single-unit requests without unit_assignments
+    if (items.length === 0 && request.unit) {
+      const { headName, headEmail } = resolveUnitHead(request.unit);
+      items.push({
+        unitName: request.unit,
+        serviceName: request?.additional_data?.service_name || request?.service_type || request.unit,
+        headName,
+        headEmail,
+      });
+    }
+
+    return items;
+  })();
+
   const requesterUnit = request?.additional_data?.requester_unit?.toLowerCase().trim();
   const requesterId = request?.additional_data?.requester_id ? Number(request.additional_data.requester_id) : null;
   const isRequesterUnitHead = Boolean(
@@ -2377,8 +2446,18 @@ export const JobRequestDetail: React.FC = () => {
                 </div>
 
                 {/* Team Assignment Action Buttons */}
+                {(() => {
+                  const isActiveProcessingScope = Boolean(
+                    request.status === 'staff_processing' ||
+                    (request.status === 'manager_approval' && isMultiUnitJob && (
+                      isAssignedStaffInActiveMultiUnit ||
+                      hasMyUnitCompletedAssignment ||
+                      (isManagerOrAdminUser && Boolean(data.staffDetails && data.staffDetails.length > 0))
+                    ))
+                  );
+                  return (
                 <div className="flex flex-wrap items-center gap-2">
-                  {request.status === 'staff_processing' && (
+                  {isActiveProcessingScope && (
                     isManagerOrAdminUser ||
                     isCollaboratingUnitHead ||
                     isRequestUnitHead ||
@@ -2400,7 +2479,7 @@ export const JobRequestDetail: React.FC = () => {
                   )}
 
                   {/* EDIT / INVITE / ASSIGN Button */}
-                  {(request.status === 'staff_processing') && (
+                  {isActiveProcessingScope && (
                     user?.role === 'admin' ||
                     user?.role === 'manager' ||
                     user?.is_acting_manager ||
@@ -2450,6 +2529,8 @@ export const JobRequestDetail: React.FC = () => {
                     </button>
                   )}
                 </div>
+                  );
+                })()}
               </div>
 
               {data.staffDetails && data.staffDetails.length > 0 ? (
@@ -4705,6 +4786,59 @@ export const JobRequestDetail: React.FC = () => {
               </p>
             </div>
 
+            {/* Manager Approval Scope & Email Recipient Preview */}
+            {isManagerActor && managerApprovalPreview.length > 0 && (
+              <div className="bg-blue-50/70 border border-blue-200/80 rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-blue-600" />
+                    Approval Scope &amp; Email Notification
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                    {managerApprovalPreview.length} {managerApprovalPreview.length === 1 ? 'Unit' : 'Units'}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {managerApprovalPreview.map((item, idx) => (
+                    <div
+                      key={`${item.unitName}-${idx}`}
+                      className="bg-white/90 border border-blue-100 rounded-xl px-3 py-2.5 flex flex-col gap-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-xs font-extrabold text-slate-900">
+                          {item.serviceName}
+                        </span>
+                        {item.serviceName.toLowerCase() !== item.unitName.toLowerCase() && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                            Unit: {item.unitName}
+                          </span>
+                        )}
+                      </div>
+
+                      {item.headName ? (
+                        <div className="text-[11px] text-slate-600 flex items-center gap-1.5 flex-wrap">
+                          <span className="text-slate-400 font-semibold">Email to:</span>
+                          <span className="font-extrabold text-emerald-700">{item.headName}</span>
+                          <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Head of Unit
+                          </span>
+                          {item.headEmail && (
+                            <span className="text-slate-500 font-medium">({item.headEmail})</span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-amber-700 font-semibold flex items-center gap-1.5">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                          <span>No Head of Unit assigned for {item.unitName} yet (no email will be sent).</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Assign to Staff Member Container (Shown only for Unit Heads & Inter-Unit) */}
             {!isManagerActor && (
               <div className="space-y-2">
@@ -4850,7 +4984,12 @@ export const JobRequestDetail: React.FC = () => {
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{m.unit ? `${m.unit} Unit` : 'General Unit'}</div>
+                              {m.email && (
+                                <div className="text-[11px] font-medium text-slate-500 truncate">{m.email}</div>
+                              )}
+                              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                {m.unit ? `${m.unit} Unit` : 'General Unit'}
+                              </div>
                             </div>
                           </div>
                           {m.unit && (
@@ -4870,9 +5009,27 @@ export const JobRequestDetail: React.FC = () => {
                     <span>At least one staff member must be selected.</span>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-400 font-semibold italic">
-                    Select one or more staff members to handle this project
-                  </p>
+                  <div className="p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/80 text-[11px] text-emerald-800 space-y-1">
+                    <div className="font-extrabold flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                      <span>Email notification will be sent to ({selectedStaff.length}):</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {selectedStaff.map((sid) => {
+                        const member = accessibleTeamMembers.find((m) => m.id === sid) || teamMembers.find((m) => m.id === sid);
+                        if (!member) return null;
+                        return (
+                          <span
+                            key={sid}
+                            className="inline-flex items-center gap-1 bg-white border border-emerald-200 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-lg"
+                          >
+                            <span>{member.name}</span>
+                            {member.email && <span className="text-slate-500 font-medium">({member.email})</span>}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
               </div>
             )}
@@ -5392,7 +5549,12 @@ export const JobRequestDetail: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{m.unit ? `${m.unit} Unit` : 'General Unit'}</div>
+                          {m.email && (
+                            <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">{m.email}</div>
+                          )}
+                          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">
+                            {m.unit ? `${m.unit} Unit` : 'General Unit'}
+                          </div>
                         </div>
                       </div>
 
@@ -5416,6 +5578,38 @@ export const JobRequestDetail: React.FC = () => {
                 })
               )}
             </div>
+
+            {/* Email notification preview for newly added/invited staff */}
+            {(() => {
+              const existingIds = request.assigned_staff_ids
+                ? request.assigned_staff_ids.split(',').map((s: string) => Number(s.trim())).filter(Boolean)
+                : [];
+              const newlyInvitedIds = selectedStaff.filter((sid) => !existingIds.includes(sid));
+              if (newlyInvitedIds.length === 0) return null;
+              return (
+                <div className="p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/80 text-[11px] text-emerald-800 space-y-1">
+                  <div className="font-extrabold flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                    <span>Email notification will be sent to ({newlyInvitedIds.length}):</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {newlyInvitedIds.map((sid) => {
+                      const member = accessibleTeamMembers.find((m) => m.id === sid) || teamMembers.find((m) => m.id === sid);
+                      if (!member) return null;
+                      return (
+                        <span
+                          key={sid}
+                          className="inline-flex items-center gap-1 bg-white border border-emerald-200 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-lg"
+                        >
+                          <span>{member.name}</span>
+                          {member.email && <span className="text-slate-500 font-medium">({member.email})</span>}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Modal Bottom Buttons */}
             <div className="flex items-center justify-end gap-4 pt-2">
@@ -6582,6 +6776,45 @@ export const JobRequestDetail: React.FC = () => {
                   className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800 focus:bg-white focus:border-indigo-600 focus:outline-none transition-all resize-none shadow-inner"
                 ></textarea>
               </div>
+
+              {/* Email Notification Recipient Preview for Selected Target Unit */}
+              {assistanceTargetUnit && (() => {
+                const selectedUnitObj = unitsList.find(
+                  (u) => u.name && u.name.toLowerCase().trim() === assistanceTargetUnit.toLowerCase().trim()
+                );
+                const targetHead =
+                  (selectedUnitObj?.head_id
+                    ? teamMembers.find((m) => Number(m.id) === Number(selectedUnitObj.head_id))
+                    : null) ||
+                  teamMembers.find(
+                    (m) =>
+                      Boolean(m.is_unit_head) &&
+                      m.unit?.toLowerCase().trim() === assistanceTargetUnit.toLowerCase().trim()
+                  );
+
+                return targetHead ? (
+                  <div className="p-3 bg-indigo-50/70 border border-indigo-200/80 rounded-2xl text-[11px] text-indigo-900 space-y-1">
+                    <div className="font-extrabold flex items-center gap-1.5 text-indigo-700">
+                      <Mail className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
+                      <span>Email notification will be sent to:</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap pl-5">
+                      <span className="font-extrabold text-slate-900">{targetHead.name}</span>
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-700 border border-indigo-200">
+                        Head of {selectedUnitObj?.display_label || assistanceTargetUnit}
+                      </span>
+                      {targetHead.email && (
+                        <span className="text-slate-600 font-medium">({targetHead.email})</span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3 bg-amber-50/80 border border-amber-200/80 rounded-2xl text-[11px] text-amber-800 flex items-center gap-2 font-semibold">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                    <span>No Head of Unit email configured for {selectedUnitObj?.display_label || assistanceTargetUnit} (no email will be sent).</span>
+                  </div>
+                );
+              })()}
 
               {/* Buttons */}
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">

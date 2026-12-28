@@ -19,7 +19,7 @@ publicApi.get('/units', async (c) => {
   const { results } = await c.env.DB
     .prepare(`
       SELECT u.id, u.name, u.public_label, u.is_public, u.form_schema, u.department_id,
-             u.routing_target, u.suggested_staff_id, u.suggested_staff_name,
+             u.head_id, u.routing_target, u.suggested_staff_id, u.suggested_staff_name,
              d.name as department_name
       FROM units u
       LEFT JOIN departments d ON u.department_id = d.id
@@ -114,10 +114,10 @@ publicApi.get('/custom-services', async (c) => {
   }
 });
 
-// Get public settings (Deadline Alert & Branding configuration)
+// Get public settings (Deadline Alert, Email Domain Restriction & Branding configuration)
 publicApi.get('/settings', async (c) => {
   const { results } = await c.env.DB
-    .prepare("SELECT key, value FROM system_settings WHERE key IN ('deadline_min_days', 'deadline_alert_message', 'deadline_alert_enabled', 'dashboard_banner_type', 'dashboard_banner_image_url')")
+    .prepare("SELECT key, value FROM system_settings WHERE key IN ('deadline_min_days', 'deadline_alert_message', 'deadline_alert_enabled', 'dashboard_banner_type', 'dashboard_banner_image_url', 'restrict_mimos_email_only')")
     .all<any>();
 
   const settings: Record<string, string> = {};
@@ -131,6 +131,7 @@ publicApi.get('/settings', async (c) => {
     deadline_alert_enabled: settings.deadline_alert_enabled !== 'false',
     dashboard_banner_type: settings.dashboard_banner_type || '3d_mesh',
     dashboard_banner_image_url: settings.dashboard_banner_image_url || '',
+    restrict_mimos_email_only: settings.restrict_mimos_email_only !== 'false',
   });
 });
 
@@ -161,8 +162,18 @@ publicApi.post('/job-requests', async (c) => {
       return c.json({ error: 'Please complete all required fields: full name, email, job title, target deadline, and target unit/service.' }, 400);
     }
 
-    // Enforce official @mimos.my email domain for all client job requests
-    if (!/^[^\s@]+@mimos\.my$/i.test(String(client_email).trim())) {
+    // Enforce official @mimos.my email domain when enabled in System Settings (defaults to ON)
+    let restrictMimosOnly = true;
+    try {
+      const mimosSetting = await c.env.DB
+        .prepare("SELECT value FROM system_settings WHERE key = 'restrict_mimos_email_only'")
+        .first<{ value: string }>();
+      if (mimosSetting && (mimosSetting.value === 'false' || mimosSetting.value === '0' || mimosSetting.value === 'off')) {
+        restrictMimosOnly = false;
+      }
+    } catch {}
+
+    if (restrictMimosOnly && !/^[^\s@]+@mimos\.my$/i.test(String(client_email).trim())) {
       return c.json({ error: 'Only official @mimos.my email addresses are permitted to submit job requests.' }, 400);
     }
 
@@ -510,69 +521,194 @@ publicApi.post('/job-requests', async (c) => {
       .bind(requestId, client_name, initialStepName, submitComment)
       .run();
 
-    // Find Manager email for target unit/department
-    let targetManagerEmail = unitRow?.manager_email;
-    let targetManagerName = unitRow?.manager_name;
+    // Resolve accurate notification recipients based on each unit's routing_target (manager | head_unit | staff)
+    // Removed legacy hardcoded 'amanmana@gmail.com' fallback.
+    type NotifyRecipient = { email: string; name: string; actionText: string; ctaLabel: string; units: string[] };
+    const recipientsMap = new Map<string, NotifyRecipient>();
+    const addRecipient = (email?: string | null, name?: string | null, actionText?: string, ctaLabel?: string, unitLabel?: string) => {
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes('@')) return;
+      const existing = recipientsMap.get(cleanEmail);
+      if (existing) {
+        if (unitLabel && !existing.units.includes(unitLabel)) existing.units.push(unitLabel);
+      } else {
+        recipientsMap.set(cleanEmail, {
+          email: cleanEmail,
+          name: String(name || 'Team Member').trim(),
+          actionText: actionText || 'A new job request has been submitted by a client for your action:',
+          ctaLabel: ctaLabel || 'View & Action Request',
+          units: unitLabel ? [unitLabel] : [resolvedUnitName],
+        });
+      }
+    };
 
-    if (!targetManagerEmail) {
-      const manager = await c.env.DB
-        .prepare(`
-          SELECT u.email, u.name FROM users u
-          LEFT JOIN units un ON (u.unit_id = un.id OR u.unit = un.name)
-          WHERE (u.unit_id = ? OR LOWER(TRIM(u.unit)) = LOWER(TRIM(?)) OR LOWER(TRIM(un.name)) = LOWER(TRIM(?))) AND u.role = 'manager'
-          LIMIT 1
-        `)
-        .bind(primaryUnitId, resolvedUnitName, resolvedUnitName)
-        .first<{ email: string; name: string }>();
+    const entriesToNotify: Array<{
+      unit_name: string;
+      target_unit_id: number | null;
+      department_id: number | null;
+      routing_target: string;
+      assigned_staff_ids: number[];
+    }> =
+      Object.keys(unitAssignmentsMap).length > 0
+        ? Object.values(unitAssignmentsMap).map((m: any) => ({
+            unit_name: m.unit_name || resolvedUnitName,
+            target_unit_id: m.target_unit_id ? Number(m.target_unit_id) : null,
+            department_id: m.department_id ? Number(m.department_id) : null,
+            routing_target: m.routing_target || 'manager',
+            assigned_staff_ids: Array.isArray(m.assigned_staff_ids) ? m.assigned_staff_ids.map(Number).filter(Boolean) : [],
+          }))
+        : [
+            {
+              unit_name: resolvedUnitName,
+              target_unit_id: primaryUnitId ? Number(primaryUnitId) : null,
+              department_id: primaryDeptId ? Number(primaryDeptId) : null,
+              routing_target: customService ? (customService.routing_target || 'manager') : (unitRow?.routing_target || 'manager'),
+              assigned_staff_ids: initialAssignedStaffIds
+                ? initialAssignedStaffIds.split(',').map((x) => Number(x.trim())).filter((n) => !isNaN(n) && n > 0)
+                : [],
+            },
+          ];
 
-      targetManagerEmail = manager?.email || 'amanmana@gmail.com';
-      targetManagerName = manager?.name || 'Workflow Manager';
+    for (const entry of entriesToNotify) {
+      if (entry.routing_target === 'staff' && entry.assigned_staff_ids.length > 0) {
+        const placeholders = entry.assigned_staff_ids.map(() => '?').join(',');
+        const staffRows = await c.env.DB
+          .prepare(`SELECT email, name FROM users WHERE id IN (${placeholders}) AND role != 'archived'`)
+          .bind(...entry.assigned_staff_ids)
+          .all<{ email: string; name: string }>();
+        for (const sr of staffRows?.results || []) {
+          addRecipient(
+            sr.email,
+            sr.name,
+            'A new job request has been directly assigned to you for processing:',
+            'Open Assigned Task',
+            entry.unit_name
+          );
+        }
+      } else if (entry.routing_target === 'head_unit') {
+        let headRow = await c.env.DB
+          .prepare(`
+            SELECT u.email, u.name
+            FROM units un
+            JOIN users u ON un.head_id = u.id
+            WHERE (un.id = ? OR LOWER(TRIM(un.name)) = LOWER(TRIM(?))) AND u.role != 'archived'
+            LIMIT 1
+          `)
+          .bind(entry.target_unit_id, entry.unit_name)
+          .first<{ email: string; name: string }>();
+
+        if (!headRow?.email) {
+          headRow = await c.env.DB
+            .prepare(`
+              SELECT email, name FROM users
+              WHERE (unit_id = ? OR LOWER(TRIM(unit)) = LOWER(TRIM(?))) AND is_unit_head = 1 AND role != 'archived'
+              LIMIT 1
+            `)
+            .bind(entry.target_unit_id, entry.unit_name)
+            .first<{ email: string; name: string }>();
+        }
+
+        if (headRow?.email) {
+          addRecipient(
+            headRow.email,
+            headRow.name,
+            'A new job request has been routed directly to your unit for Head of Unit review and staff assignment:',
+            'Review & Assign Team',
+            entry.unit_name
+          );
+        }
+      } else {
+        // Default: Department Manager review
+        let mgrRow: { email: string; name: string } | null = null;
+        if (entry.department_id) {
+          mgrRow = await c.env.DB
+            .prepare(`
+              SELECT m.email, m.name
+              FROM departments d
+              JOIN users m ON d.manager_id = m.id
+              WHERE d.id = ? AND m.role != 'archived'
+              LIMIT 1
+            `)
+            .bind(entry.department_id)
+            .first<{ email: string; name: string }>();
+        }
+        if (!mgrRow?.email && unitRow?.manager_email && entry.unit_name === resolvedUnitName) {
+          mgrRow = { email: unitRow.manager_email, name: unitRow.manager_name || 'Department Manager' };
+        }
+        if (!mgrRow?.email) {
+          mgrRow = await c.env.DB
+            .prepare(`
+              SELECT u.email, u.name FROM users u
+              LEFT JOIN units un ON (u.unit_id = un.id OR u.unit = un.name)
+              WHERE (u.unit_id = ? OR LOWER(TRIM(u.unit)) = LOWER(TRIM(?)) OR LOWER(TRIM(un.name)) = LOWER(TRIM(?)))
+                AND u.role = 'manager'
+              LIMIT 1
+            `)
+            .bind(entry.target_unit_id, entry.unit_name, entry.unit_name)
+            .first<{ email: string; name: string }>();
+        }
+        if (mgrRow?.email) {
+          addRecipient(
+            mgrRow.email,
+            mgrRow.name,
+            'A new job request has been submitted by a client for your review and approval:',
+            'Review & Approve Request',
+            entry.unit_name
+          );
+        }
+      }
     }
 
-    // Dispatch automatic HTML email to Manager via Gmail SMTP (creativeuxdmim@gmail.com)
-    const origin = c.req.header('origin') || 'https://cdi-app.amanmana.workers.dev';
+    // 1. Dispatch Role-Accurate Notification Emails to Manager / Head Unit / Direct Staff
+    const origin = c.req.header('origin') || 'https://ccirequest.com';
     const detailUrl = `${origin}/portal/job-requests/${requestId}`;
 
-    const managerEmailHtml = `
-      <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
-        <div style="background: linear-gradient(135deg, #1e3a8a, #2563eb); padding: 28px; text-align: center; border-radius: 16px;">
-          <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">NEW JOB REQUEST</h1>
-          <p style="color: #bfdbfe; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">Unit: ${resolvedUnitName}</p>
-        </div>
-        <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
-          <p style="font-size: 14px; color: #475569;">Hello <strong>${targetManagerName}</strong>,</p>
-          <p style="font-size: 14px; color: #475569; line-height: 1.6;">A new job request has been submitted by a client for your review and approval:</p>
-          
-          <div style="background-color: #f8fafc; border-left: 4px solid #2563eb; padding: 16px; border-radius: 8px; margin: 20px 0;">
-            <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Ticket Number:</strong> <span style="color: #2563eb; font-weight: 800;">#${ticketNo}</span></p>
-            <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Project Title:</strong> ${title}</p>
-            <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Client:</strong> ${client_name} (${client_email})</p>
-            <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Target Unit:</strong> ${resolvedUnitName}</p>
-            <p style="margin: 0; font-size: 13px;"><strong>Target Deadline:</strong> <span style="color: #dc2626; font-weight: 700;">${deadline}</span></p>
-          </div>
+    for (const recipient of recipientsMap.values()) {
+      const recipientUnitsLabel = recipient.units.join(', ') || resolvedUnitName;
+      const recipientEmailHtml = `
+        <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+            <tr>
+              <td bgcolor="#1e3a8a" style="background-color: #1e3a8a; background-image: linear-gradient(135deg, #1e3a8a, #2563eb); padding: 28px; text-align: center; border-radius: 16px;">
+                <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">NEW JOB REQUEST</h1>
+                <p style="color: #bfdbfe; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">Unit: ${recipientUnitsLabel}</p>
+              </td>
+            </tr>
+          </table>
+          <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
+            <p style="font-size: 14px; color: #475569;">Hello <strong>${recipient.name}</strong>,</p>
+            <p style="font-size: 14px; color: #475569; line-height: 1.6;">${recipient.actionText}</p>
+            
+            <div style="background-color: #f8fafc; border-left: 4px solid #2563eb; padding: 16px; border-radius: 8px; margin: 20px 0;">
+              <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Ticket Number:</strong> <span style="color: #2563eb; font-weight: 800;">#${ticketNo}</span></p>
+              <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Project Title:</strong> ${title}</p>
+              <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Client:</strong> ${client_name} (${client_email})</p>
+              <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Target Unit:</strong> ${recipientUnitsLabel}</p>
+              <p style="margin: 0; font-size: 13px;"><strong>Target Deadline:</strong> <span style="color: #dc2626; font-weight: 700;">${deadline}</span></p>
+            </div>
 
-          <div style="text-align: center; margin: 28px 0;">
-            <a href="${detailUrl}" style="background-color: #2563eb; color: #ffffff; padding: 14px 28px; text-decoration: none; font-weight: 800; font-size: 14px; border-radius: 12px; display: inline-block; box-shadow: 0 4px 12px rgba(37,99,235,0.25);">
-              Review & Approve Request &rarr;
-            </a>
+            <div style="text-align: center; margin: 28px 0;">
+              <a href="${detailUrl}" style="background-color: #2563eb; color: #ffffff; padding: 14px 28px; text-decoration: none; font-weight: 800; font-size: 14px; border-radius: 12px; display: inline-block; box-shadow: 0 4px 12px rgba(37,99,235,0.25);">
+                ${recipient.ctaLabel} &rarr;
+              </a>
+            </div>
+            <hr style="border: 0; border-top: 1px solid #f1f5f9; margin: 24px 0;" />
+            <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">Automated System Notification — CCI Request Portal</p>
           </div>
-          <hr style="border: 0; border-top: 1px solid #f1f5f9; margin: 24px 0;" />
-          <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">Automated System Notification — CDI Management System</p>
         </div>
-      </div>
-    `;
+      `;
 
-    // 1. Dispatch Manager Notification Email
-    try {
-      await sendGmail({
-        to: targetManagerEmail,
-        subject: `[NEW JOB REQUEST] #${ticketNo} - ${title} (${resolvedUnitName})`,
-        html: managerEmailHtml,
-        db: c.env.DB,
-        env: c.env,
-      });
-    } catch (e) {
-      console.error('Failed to send manager notification email:', e);
+      try {
+        await sendGmail({
+          to: recipient.email,
+          subject: `[NEW JOB REQUEST] #${ticketNo} - ${title} (${recipientUnitsLabel})`,
+          html: recipientEmailHtml,
+          db: c.env.DB,
+          env: c.env,
+        });
+      } catch (e) {
+        console.error(`Failed to send notification email to ${recipient.email}:`, e);
+      }
     }
 
     // 2. Dispatch Confirmation Email to Client (in English)
@@ -587,10 +723,14 @@ publicApi.post('/job-requests', async (c) => {
           Confirmation of your job request submission #${ticketNo}.
         </div>
         <div style="max-width: 580px; margin: 20px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
-          <div style="background: linear-gradient(135deg, #1e3a8a, #2563eb); padding: 28px; text-align: center; border-radius: 16px;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">REQUEST CONFIRMATION</h1>
-            <p style="color: #bfdbfe; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">CDI Corporate Communication & Identity Portal</p>
-          </div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+            <tr>
+              <td bgcolor="#1e3a8a" style="background-color: #1e3a8a; background-image: linear-gradient(135deg, #1e3a8a, #2563eb); padding: 28px; text-align: center; border-radius: 16px;">
+                <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">REQUEST CONFIRMATION</h1>
+                <p style="color: #bfdbfe; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">CCI Request Portal &bull; Corporate Communication &amp; Identity</p>
+              </td>
+            </tr>
+          </table>
           <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
             <p style="font-size: 14px; color: #475569;">Hello <strong>${client_name}</strong>,</p>
             <p style="font-size: 14px; color: #475569; line-height: 1.6;">Thank you for submitting your job request for <strong>${resolvedUnitName}</strong>. We have received your request and assigned it a tracking ticket number.</p>

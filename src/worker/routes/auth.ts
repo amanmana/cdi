@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { D1Database, R2Bucket } from '@cloudflare/workers-types';
-import { AuthUser, createToken, verifyPassword, verifyToken, hashPassword } from '../auth';
+import { AuthUser, createToken, createImpersonationToken, verifyPassword, verifyToken, hashPassword } from '../auth';
 import { sendGmail } from '../utils/mailer';
 
 type Env = {
@@ -350,6 +350,7 @@ auth.get('/me', async (c) => {
       is_acting_manager: !!delegation,
       acting_manager_unit: delegation ? delegation.manager_unit : null,
       acting_manager_department_id: delegation ? delegation.manager_department_id : null,
+      impersonated_by: payload.impersonated_by || null,
     },
   });
 });
@@ -678,10 +679,14 @@ auth.post('/forgot-password', async (c) => {
         Security verification for your CDI Portal account password reset.
       </div>
       <div style="max-width: 580px; margin: 20px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
-        <div style="background: linear-gradient(135deg, #1e3a8a, #2563eb); padding: 28px; text-align: center; border-radius: 16px;">
-          <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 900; letter-spacing: -0.5px;">CDI PORTAL</h1>
-          <p style="color: #93c5fd; margin: 4px 0 0 0; font-size: 12px; font-weight: 600;">Corporate Communication & Identity Management System</p>
-        </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+          <tr>
+            <td bgcolor="#1e3a8a" style="background-color: #1e3a8a; background-image: linear-gradient(135deg, #1e3a8a, #2563eb); padding: 28px; text-align: center; border-radius: 16px;">
+              <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 900; letter-spacing: -0.5px;">CCI REQUEST PORTAL</h1>
+              <p style="color: #bfdbfe; margin: 4px 0 0 0; font-size: 12px; font-weight: 600;">Corporate Communication &amp; Identity Management System</p>
+            </td>
+          </tr>
+        </table>
         <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
           <h2 style="font-size: 18px; font-weight: 800; color: #0f172a; margin-bottom: 12px;">Reset Your Account Password</h2>
           <p style="font-size: 14px; color: #475569; line-height: 1.6;">Hello <strong>${user.name || user.email}</strong>,</p>
@@ -777,6 +782,272 @@ auth.post('/reset-password', async (c) => {
     .run();
 
   return c.json({ success: true, message: 'Password updated successfully.' });
+});
+
+// Ensure impersonation_logs audit table exists
+async function ensureImpersonationLogsTable(db: D1Database) {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS impersonation_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        admin_id INTEGER NOT NULL,
+        admin_name TEXT NOT NULL,
+        admin_email TEXT NOT NULL,
+        target_user_id INTEGER NOT NULL,
+        target_user_name TEXT NOT NULL,
+        target_user_email TEXT NOT NULL,
+        target_role TEXT NOT NULL,
+        action TEXT NOT NULL,
+        reason TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )`
+    )
+    .run();
+}
+
+// POST /api/auth/impersonate - Admin-only "Login As User"
+auth.post('/impersonate', async (c) => {
+  const authHeader = c.req.header('Authorization');
+  const token = authHeader ? authHeader.replace('Bearer ', '') : null;
+  if (!token) return c.json({ error: 'Unauthorized' }, 401);
+
+  const callerPayload = await verifyToken(token);
+  if (!callerPayload) return c.json({ error: 'Session expired' }, 401);
+
+  // Block nested impersonation
+  if (callerPayload.impersonated_by) {
+    return c.json({ error: 'Cannot start a new impersonation while already impersonating a user. Exit first.' }, 403);
+  }
+
+  // Re-verify caller is genuinely an active Admin directly from DB
+  const adminRow = await c.env.DB
+    .prepare('SELECT id, name, email, role FROM users WHERE id = ?')
+    .bind(callerPayload.id)
+    .first<{ id: number; name: string; email: string; role: string }>();
+
+  if (!adminRow || adminRow.role !== 'admin') {
+    return c.json({ error: 'Forbidden: Only System Administrators can impersonate users.' }, 403);
+  }
+
+  let body: { target_user_id?: number; reason?: string };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON request body.' }, 400);
+  }
+
+  const targetUserId = Number(body?.target_user_id);
+  const reason = String(body?.reason || '').trim().slice(0, 300);
+
+  if (!targetUserId || isNaN(targetUserId)) {
+    return c.json({ error: 'target_user_id is required.' }, 400);
+  }
+
+  if (targetUserId === Number(adminRow.id)) {
+    return c.json({ error: 'You cannot impersonate your own account.' }, 400);
+  }
+
+  const targetUser = await c.env.DB
+    .prepare(`
+      SELECT u.id, u.name, u.email, u.role, u.unit_id, u.avatar_url,
+             u.company, u.sector, u.division, u.department,
+             COALESCE(u.department_id, un.department_id, d.id) as department_id,
+             u.is_unit_head, u.phone,
+             COALESCE(un.name, u.unit) as unit,
+             d.id as managed_department_id,
+             COALESCE(dept.name, d.name, un.name) as department_name
+      FROM users u
+      LEFT JOIN units un ON (u.unit_id = un.id OR u.unit = un.name)
+      LEFT JOIN departments d ON d.manager_id = u.id
+      LEFT JOIN departments dept ON (u.department_id = dept.id OR un.department_id = dept.id)
+      WHERE u.id = ?
+    `)
+    .bind(targetUserId)
+    .first<any>();
+
+  if (!targetUser) {
+    return c.json({ error: 'Target user not found.' }, 404);
+  }
+
+  if (targetUser.role === 'admin') {
+    return c.json({ error: 'Security policy: Cannot impersonate another System Administrator.' }, 403);
+  }
+
+  if (targetUser.role === 'archived') {
+    return c.json({ error: 'Cannot impersonate an archived/deactivated user.' }, 400);
+  }
+
+  const today = new Date().toISOString().split('T')[0];
+  const delegation = await c.env.DB
+    .prepare(
+      `SELECT d.*, m.department_id as manager_department_id, COALESCE(un.name, m.unit) as manager_unit, m.role as manager_role
+       FROM delegations d
+       JOIN users m ON d.manager_id = m.id
+       LEFT JOIN units un ON (m.unit_id = un.id OR m.unit = un.name)
+       WHERE d.delegate_id = ? AND d.status = 'active' AND d.start_date <= ? AND d.end_date >= ?
+       LIMIT 1`
+    )
+    .bind(targetUser.id, today, today)
+    .first<any>();
+
+  let isDesignatedHead = Boolean(targetUser.is_unit_head);
+  let managedUnits: string[] = [];
+  let managedUnitIds: number[] = [];
+  try {
+    const headUnits = await c.env.DB
+      .prepare('SELECT id, name FROM units WHERE head_id = ?')
+      .bind(targetUser.id)
+      .all<any>();
+    if (headUnits?.results && headUnits.results.length > 0) {
+      isDesignatedHead = true;
+      managedUnits = headUnits.results.map((u: any) => u.name);
+      managedUnitIds = headUnits.results.map((u: any) => u.id);
+    }
+
+    const deptId = targetUser.managed_department_id || targetUser.department_id || (delegation ? delegation.manager_department_id : null);
+    if ((targetUser.role === 'manager' || delegation) && deptId) {
+      const deptUnits = await c.env.DB
+        .prepare('SELECT id, name FROM units WHERE department_id = ?')
+        .bind(deptId)
+        .all<any>();
+      if (deptUnits?.results) {
+        for (const du of deptUnits.results) {
+          if (!managedUnits.includes(du.name)) managedUnits.push(du.name);
+          if (!managedUnitIds.includes(du.id)) managedUnitIds.push(du.id);
+        }
+      }
+    }
+
+    if (targetUser.is_unit_head && targetUser.unit && !managedUnits.includes(targetUser.unit)) {
+      managedUnits.push(targetUser.unit);
+    }
+    if (targetUser.is_unit_head && targetUser.unit_id && !managedUnitIds.includes(targetUser.unit_id)) {
+      managedUnitIds.push(targetUser.unit_id);
+    }
+  } catch (err) {
+    console.error('Error hydrating managed units during impersonate:', err);
+  }
+
+  const isUnitHead = targetUser.role !== 'manager' && isDesignatedHead;
+  const adminActor = {
+    id: Number(adminRow.id),
+    name: adminRow.name,
+    email: adminRow.email,
+  };
+
+  const impersonationToken = await createImpersonationToken(
+    {
+      id: targetUser.id,
+      name: targetUser.name,
+      email: targetUser.email,
+      role: targetUser.role,
+      unit: targetUser.unit || null,
+      phone: targetUser.phone || null,
+      avatar_url: targetUser.avatar_url || null,
+    },
+    adminActor
+  );
+
+  // Write audit log
+  try {
+    await ensureImpersonationLogsTable(c.env.DB);
+    await c.env.DB
+      .prepare(
+        `INSERT INTO impersonation_logs (admin_id, admin_name, admin_email, target_user_id, target_user_name, target_user_email, target_role, action, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'IMPERSONATE_START', ?)`
+      )
+      .bind(
+        adminRow.id,
+        adminRow.name,
+        adminRow.email,
+        targetUser.id,
+        targetUser.name,
+        targetUser.email,
+        isUnitHead ? 'head_unit' : targetUser.role,
+        reason || null
+      )
+      .run();
+  } catch (logErr) {
+    console.warn('Could not log IMPERSONATE_START:', logErr);
+  }
+
+  return c.json({
+    success: true,
+    token: impersonationToken,
+    user: {
+      ...targetUser,
+      is_unit_head: isUnitHead,
+      managed_units: managedUnits,
+      managed_unit_ids: managedUnitIds,
+      is_acting_manager: !!delegation,
+      acting_manager_unit: delegation ? delegation.manager_unit : null,
+      acting_manager_department_id: delegation ? delegation.manager_department_id : null,
+      impersonated_by: adminActor,
+    },
+  });
+});
+
+// POST /api/auth/impersonate/stop - Log end of impersonation session
+auth.post('/impersonate/stop', async (c) => {
+  const authHeader = c.req.header('Authorization');
+  const token = authHeader ? authHeader.replace('Bearer ', '') : null;
+  if (!token) return c.json({ success: true });
+
+  const payload = await verifyToken(token);
+  if (payload?.impersonated_by) {
+    try {
+      await ensureImpersonationLogsTable(c.env.DB);
+      await c.env.DB
+        .prepare(
+          `INSERT INTO impersonation_logs (admin_id, admin_name, admin_email, target_user_id, target_user_name, target_user_email, target_role, action, reason)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'IMPERSONATE_END', NULL)`
+        )
+        .bind(
+          payload.impersonated_by.id,
+          payload.impersonated_by.name,
+          payload.impersonated_by.email,
+          payload.id,
+          payload.name,
+          payload.email,
+          payload.role
+        )
+        .run();
+    } catch (err) {
+      console.warn('Could not log IMPERSONATE_END:', err);
+    }
+  }
+
+  return c.json({ success: true });
+});
+
+// GET /api/auth/impersonate/logs - Admin-only recent impersonation audit logs
+auth.get('/impersonate/logs', async (c) => {
+  const authHeader = c.req.header('Authorization');
+  const token = authHeader ? authHeader.replace('Bearer ', '') : null;
+  if (!token) return c.json({ error: 'Unauthorized' }, 401);
+
+  const payload = await verifyToken(token);
+  if (!payload) return c.json({ error: 'Session expired' }, 401);
+
+  const callerRow = await c.env.DB
+    .prepare('SELECT role FROM users WHERE id = ?')
+    .bind(payload.id)
+    .first<{ role: string }>();
+
+  if (!callerRow || callerRow.role !== 'admin') {
+    return c.json({ error: 'Forbidden' }, 403);
+  }
+
+  try {
+    await ensureImpersonationLogsTable(c.env.DB);
+    const { results } = await c.env.DB
+      .prepare('SELECT * FROM impersonation_logs ORDER BY created_at DESC, id DESC LIMIT 50')
+      .all();
+    return c.json({ logs: results || [] });
+  } catch (err) {
+    console.error('Failed to fetch impersonation logs:', err);
+    return c.json({ logs: [] });
+  }
 });
 
 export default auth;

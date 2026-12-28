@@ -4,7 +4,8 @@ import { User, Key, CheckCircle2, AlertCircle, Mail, Phone, Crown, Building2, Sh
 import { compressAvatar } from '../utils/imageCompressor';
 
 export const ProfilePage: React.FC = () => {
-  const { user, token, login, refreshUser } = useAuth();
+  const { user, token, login, refreshUser, isImpersonating } = useAuth();
+  const [activeTab, setActiveTab] = useState<'profile' | 'password'>('profile');
 
   // Avatar state
   const [avatarLoading, setAvatarLoading] = useState(false);
@@ -72,7 +73,7 @@ export const ProfilePage: React.FC = () => {
 
       const data = await res.json();
       if (res.ok && data.success) {
-        if (data.token && data.user) {
+        if (data.token && data.user && !isImpersonating) {
           login(data.token, data.user);
         } else {
           await refreshUser();
@@ -341,9 +342,38 @@ export const ProfilePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Column: Forms */}
-        <div className="md:col-span-2 space-y-6">
-          {/* Card 1: Account Information & Email */}
+        {/* Right Column: 2-Tab Form Switcher */}
+        <div className="md:col-span-2 space-y-4">
+          {/* Tab Switcher Bar */}
+          <div className="bg-white p-1.5 rounded-2xl border border-slate-100 shadow-sm grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                activeTab === 'profile'
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <Mail className="w-4 h-4" />
+              <span>Profile &amp; Email</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('password')}
+              className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                activeTab === 'password'
+                  ? 'bg-slate-900 text-white shadow-md shadow-slate-900/15'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <Key className="w-4 h-4" />
+              <span>Security &amp; Password</span>
+            </button>
+          </div>
+
+          {/* Tab 1: Account Information & Email */}
+          {activeTab === 'profile' && (
           <div className="bg-white rounded-3xl border border-slate-100 shadow-xl shadow-slate-200/50 p-6 md:p-8 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h2 className="text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
@@ -433,8 +463,10 @@ export const ProfilePage: React.FC = () => {
               </button>
             </form>
           </div>
+          )}
 
-          {/* Card 2: Password Form Card */}
+          {/* Tab 2: Password Form Card */}
+          {activeTab === 'password' && (
           <div className="bg-white rounded-3xl border border-slate-100 shadow-xl shadow-slate-200/50 p-6 md:p-8 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h2 className="text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
@@ -516,6 +548,7 @@ export const ProfilePage: React.FC = () => {
               </button>
             </form>
           </div>
+          )}
         </div>
       </div>
     </div>

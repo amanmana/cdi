@@ -12,6 +12,19 @@ interface ChangelogEntry {
 
 const changelogsData: ChangelogEntry[] = [
   {
+    version: '1.18.0',
+    date: '2026-12-28',
+    items: [
+      'Feature: Admin "Login As User" Impersonation & Audit Trail — Added a dedicated Admin page (/portal/impersonate) allowing System Administrators to securely log in as any Staff, Unit Head, Manager, or Director for live troubleshooting, complete with a persistent amber "Viewing as ..." top banner, instant one-click "Log Out As" return to Admin, 2-hour scoped JWT tokens, and full impersonation_logs auditing.',
+      'Feature: MI-HUB SharePoint Integration (Corporate Event) — Built end-to-end Corporate Event sync from ccirequest.com to MIMOS MI-HUB SharePoint Calendar via Power Automate M365 Shared Mailbox trigger, including 19-field smart mapping, 24-hour wall-clock datetime handling, One-Time Sync Lock with Admin override, automatic Note/Report logging, and automatic Person In-Charge / Head Unit staff assignment on sync.',
+      'Feature: Cloudflare Workers AI ("✨ AI Polish") — Added free-tier Cloudflare Workers AI rewriting on Work Title, Job/Task Title, Work Details & Outcome Summary, and Requirements/Description fields (supporting Bahasa Melayu / informal input polished into official English, with instant Undo).',
+      'Feature: Smart Workflow Email Notifications & Recipient Previews — Upgraded email delivery to official domain noreply@ccirequest.com (Resend SPF/DKIM/DMARC), implemented role-accurate routing emails on client submission (Manager, Head of Unit, or Direct Staff), added automatic emails on Manager Approval (to Unit Head) and Unit Head Assignment (to Staff), and added live email recipient preview boxes inside Approve Request, Assign Staff Team, Invite Team Members, and Request Unit Assistance modals.',
+      'Fix: Microsoft Outlook Email Header Compatibility — Upgraded all 7 system HTML email templates to table-based solid bgcolor headers so white titles render clearly in Outlook Desktop, Outlook Web, Gmail, and Apple Mail.',
+      'Admin & UX: @mimos.my Email Domain Restriction Toggle & 2-Tab Profile — Added an Admin toggle in Settings (Email Notifications) to enable or pause @mimos.my-only client email validation during testing, and redesigned My Profile (/portal/profile) into two clear tabs (Profile & Email | Security & Password).',
+      'Workflow & Multi-Unit Fixes: Parallel Team Controls & Clean Staff Unassignment — Enabled Request Unit Assistance and Invite/Manage Team buttons for ready units in active Multi-Unit projects even while other units await assignment, allowed Admins to cleanly unassign the last staff member in a Multi-Unit track, and automatically cleaned up pending/in-progress sub-tasks when staff are unassigned.',
+    ],
+  },
+  {
     version: '1.17.0',
     date: '2026-12-10',
     items: [

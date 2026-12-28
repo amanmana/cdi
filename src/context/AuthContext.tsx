@@ -1,5 +1,11 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
+export interface ImpersonatorInfo {
+  id: number;
+  name: string;
+  email: string;
+}
+
 export interface User {
   id: number;
   name: string;
@@ -23,15 +29,20 @@ export interface User {
   sector?: string | null;
   division?: string | null;
   department?: string | null;
+  impersonated_by?: ImpersonatorInfo | null;
 }
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   loading: boolean;
+  isImpersonating: boolean;
+  impersonatedBy: ImpersonatorInfo | null;
   login: (token: string, user: User) => void;
   logout: () => void;
   refreshUser: () => Promise<void>;
+  startImpersonation: (targetToken: string, targetUser: User) => void;
+  stopImpersonation: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -63,7 +74,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (data.user) {
         setUser(data.user);
       } else {
+        // If impersonation token expired, automatically restore Admin's original token if present
+        const savedAdminToken = localStorage.getItem('cdi_admin_restore_token');
+        if (savedAdminToken && savedAdminToken !== currentToken) {
+          localStorage.setItem('cdi_token', savedAdminToken);
+          localStorage.removeItem('cdi_admin_restore_token');
+          setToken(savedAdminToken);
+          const adminRes = await fetch('/api/auth/me', {
+            headers: { Authorization: `Bearer ${savedAdminToken}` },
+          });
+          const adminData = await adminRes.json().catch(() => ({}));
+          if (adminData.user) {
+            setUser(adminData.user);
+            return;
+          }
+        }
         localStorage.removeItem('cdi_token');
+        localStorage.removeItem('cdi_admin_restore_token');
         setToken(null);
         setUser(null);
       }
@@ -83,18 +110,89 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = (newToken: string, newUser: User) => {
     localStorage.setItem('cdi_token', newToken);
+    localStorage.removeItem('cdi_admin_restore_token');
     setToken(newToken);
     setUser(newUser);
   };
 
   const logout = () => {
     localStorage.removeItem('cdi_token');
+    localStorage.removeItem('cdi_admin_restore_token');
     setToken(null);
     setUser(null);
   };
 
+  const startImpersonation = (targetToken: string, targetUser: User) => {
+    const currentAdminToken = localStorage.getItem('cdi_token');
+    if (currentAdminToken && !localStorage.getItem('cdi_admin_restore_token')) {
+      localStorage.setItem('cdi_admin_restore_token', currentAdminToken);
+    }
+    localStorage.setItem('cdi_token', targetToken);
+    setToken(targetToken);
+    setUser(targetUser);
+  };
+
+  const stopImpersonation = async (): Promise<boolean> => {
+    const currentImpToken = localStorage.getItem('cdi_token');
+    if (currentImpToken) {
+      try {
+        await fetch('/api/auth/impersonate/stop', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${currentImpToken}` },
+        });
+      } catch {
+        // Best-effort audit log
+      }
+    }
+
+    const savedAdminToken = localStorage.getItem('cdi_admin_restore_token');
+    localStorage.removeItem('cdi_admin_restore_token');
+
+    if (!savedAdminToken) {
+      localStorage.removeItem('cdi_token');
+      setToken(null);
+      setUser(null);
+      return false;
+    }
+
+    localStorage.setItem('cdi_token', savedAdminToken);
+    setToken(savedAdminToken);
+
+    try {
+      const res = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${savedAdminToken}` },
+      });
+      const data = await res.json();
+      if (data.user) {
+        setUser(data.user);
+        return true;
+      }
+    } catch {}
+
+    localStorage.removeItem('cdi_token');
+    setToken(null);
+    setUser(null);
+    return false;
+  };
+
+  const impersonatedBy = user?.impersonated_by || null;
+  const isImpersonating = Boolean(impersonatedBy || localStorage.getItem('cdi_admin_restore_token'));
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout, refreshUser }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        isImpersonating,
+        impersonatedBy,
+        login,
+        logout,
+        refreshUser,
+        startImpersonation,
+        stopImpersonation,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

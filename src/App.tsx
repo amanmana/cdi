@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
+import { ImpersonationBanner } from './components/ImpersonationBanner';
 
 import { PublicHome } from './pages/PublicHome';
 import { TrackTicket } from './pages/TrackTicket';
@@ -15,6 +16,7 @@ import { ReportsPage } from './pages/ReportsPage';
 import { UnitWorkspacePage } from './pages/UnitWorkspacePage';
 import { TeamManagement } from './pages/TeamManagement';
 import { UsersManagement } from './pages/UsersManagement';
+import { LoginAsUserPage } from './pages/LoginAsUserPage';
 import { UnitsManagement } from './pages/UnitsManagement';
 import { SettingsPage } from './pages/SettingsPage';
 import { BackupPage } from './pages/BackupPage';
@@ -68,6 +70,7 @@ export const App: React.FC = () => {
     <AuthProvider>
       <BrowserRouter>
         <div className="min-h-screen bg-slate-50 flex flex-col antialiased">
+          <ImpersonationBanner />
           <Navbar />
           <div className="flex-1">
             <Routes>
@@ -96,6 +99,7 @@ export const App: React.FC = () => {
                 <Route path="team" element={<TeamManagement />} />
                 <Route path="team-members" element={<TeamManagement />} />
                 <Route path="users" element={<UsersManagement />} />
+                <Route path="impersonate" element={<LoginAsUserPage />} />
                 <Route path="units" element={<UnitsManagement />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="backup" element={<BackupPage />} />

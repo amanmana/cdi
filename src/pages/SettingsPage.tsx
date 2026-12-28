@@ -50,6 +50,7 @@ export const SettingsPage: React.FC = () => {
   const [appEmail, setAppEmail] = useState('admin@example.com');
   const [primaryColor, setPrimaryColor] = useState('#4f46e5');
   const [emailEnabled, setEmailEnabled] = useState(true);
+  const [restrictMimosEmailOnly, setRestrictMimosEmailOnly] = useState(true);
   const [saved, setSaved] = useState(false);
 
   // Client form deadline alert settings
@@ -104,6 +105,9 @@ export const SettingsPage: React.FC = () => {
         if (data.primary_color) setPrimaryColor(data.primary_color);
         if (data.email_notifications_enabled !== undefined) {
           setEmailEnabled(data.email_notifications_enabled === 'true' || data.email_notifications_enabled === 'on' || data.email_notifications_enabled === '1');
+        }
+        if (data.restrict_mimos_email_only !== undefined) {
+          setRestrictMimosEmailOnly(data.restrict_mimos_email_only !== 'false' && data.restrict_mimos_email_only !== '0' && data.restrict_mimos_email_only !== 'off');
         }
         if (data.deadline_alert_enabled !== undefined) {
           setDeadlineAlertEnabled(data.deadline_alert_enabled === 'true' || data.deadline_alert_enabled === '1' || data.deadline_alert_enabled === 'on');
@@ -167,6 +171,7 @@ export const SettingsPage: React.FC = () => {
         app_email: appEmail,
         primary_color: primaryColor,
         email_notifications_enabled: emailEnabled ? 'true' : 'false',
+        restrict_mimos_email_only: restrictMimosEmailOnly ? 'true' : 'false',
         deadline_alert_enabled: deadlineAlertEnabled ? 'true' : 'false',
         deadline_min_days: String(deadlineMinDays),
         deadline_alert_message: deadlineAlertMessage,
@@ -856,6 +861,88 @@ export const SettingsPage: React.FC = () => {
                     <span>
                       <strong>Status: DISABLED (OFF).</strong> Email dispatches are completely paused. No emails will be
                       sent when forms are submitted or updated (prevents disturbance during testing / development).
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Client Request @mimos.my Email Restriction Toggle */}
+            <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 transition-colors ${
+                      restrictMimosEmailOnly ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="font-extrabold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                      <span>Restrict Client Requests to @mimos.my Only</span>
+                      <span
+                        className={`badge border-none font-black text-[10px] uppercase px-2.5 py-1 rounded-lg ${
+                          restrictMimosEmailOnly ? 'bg-blue-600 text-white shadow-sm' : 'bg-amber-500 text-white shadow-sm'
+                        }`}
+                      >
+                        {restrictMimosEmailOnly ? '🔒 @mimos.my Only' : '🧪 Testing Mode (Any Email)'}
+                      </span>
+                    </h4>
+                    <p className="text-xs text-slate-500 font-medium mt-0.5">
+                      Turn OFF during testing to allow dummy emails (e.g. test@example.com) without emailing real MIMOS staff.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => setRestrictMimosEmailOnly(true)}
+                    className={`btn btn-sm rounded-xl font-extrabold text-xs px-4 border-none transition-all ${
+                      restrictMimosEmailOnly
+                        ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20'
+                        : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                    }`}
+                  >
+                    @mimos.my Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRestrictMimosEmailOnly(false)}
+                    className={`btn btn-sm rounded-xl font-extrabold text-xs px-4 border-none transition-all ${
+                      !restrictMimosEmailOnly
+                        ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-md shadow-amber-500/20'
+                        : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                    }`}
+                  >
+                    Allow Any Email
+                  </button>
+                </div>
+              </div>
+
+              <div
+                className={`p-4 rounded-xl border text-xs font-semibold leading-relaxed flex items-start gap-2.5 transition-colors ${
+                  restrictMimosEmailOnly
+                    ? 'bg-blue-50/80 border-blue-200 text-blue-900'
+                    : 'bg-amber-50/80 border-amber-200 text-amber-900'
+                }`}
+              >
+                <div className="mt-0.5 shrink-0">
+                  {restrictMimosEmailOnly ? (
+                    <ShieldCheck className="w-4 h-4 text-blue-600" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 text-amber-600" />
+                  )}
+                </div>
+                <div>
+                  {restrictMimosEmailOnly ? (
+                    <span>
+                      <strong>Production Mode:</strong> Only official <code>@mimos.my</code> email addresses are accepted on the public Job Request form.
+                    </span>
+                  ) : (
+                    <span>
+                      <strong>Testing Mode:</strong> Any email format (e.g. <code>test@example.com</code>) is accepted so you can safely test without disturbing real MIMOS addresses. Remember to switch back to <strong>@mimos.my Only</strong> before full launch.
                     </span>
                   )}
                 </div>

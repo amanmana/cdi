@@ -96,6 +96,7 @@ export const PublicHome: React.FC = () => {
       'Notice: The selected target completion deadline is on short notice (within {days} days). Urgent requests are subject to approval and team schedule availability.',
     deadline_alert_enabled: true,
   });
+  const [restrictMimosEmailOnly, setRestrictMimosEmailOnly] = useState(true);
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,6 +151,7 @@ export const PublicHome: React.FC = () => {
             deadline_alert_message: data.deadline_alert_message || '',
             deadline_alert_enabled: data.deadline_alert_enabled !== false,
           });
+          setRestrictMimosEmailOnly(data.restrict_mimos_email_only !== false);
         }
       })
       .catch((err) => console.error('Failed to load public settings:', err));
@@ -316,11 +318,15 @@ export const PublicHome: React.FC = () => {
     }
 
     if (!clientName.trim() || !clientEmail.trim()) {
-      setError('Please enter your full name and official @mimos.my email address.');
+      setError(
+        restrictMimosEmailOnly
+          ? 'Please enter your full name and official @mimos.my email address.'
+          : 'Please enter your full name and email address.'
+      );
       return;
     }
 
-    if (!/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim())) {
+    if (restrictMimosEmailOnly && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim())) {
       setError('Only official @mimos.my email addresses are permitted to submit a job request.');
       return;
     }
@@ -680,23 +686,25 @@ export const PublicHome: React.FC = () => {
                       <span className="label-text font-bold text-slate-700 text-xs uppercase tracking-wider">
                         Email Address <span className="text-rose-500">*</span>
                       </span>
-                      <span className="text-[10px] font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
-                        @mimos.my only
-                      </span>
+                      {restrictMimosEmailOnly && (
+                        <span className="text-[10px] font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
+                          @mimos.my only
+                        </span>
+                      )}
                     </label>
                     <input
                       type="email"
                       required
-                      placeholder="e.g. name@mimos.my"
+                      placeholder={restrictMimosEmailOnly ? 'e.g. name@mimos.my' : 'e.g. client@organization.com'}
                       value={clientEmail}
                       onChange={(e) => setClientEmail(e.target.value)}
                       className={`input input-bordered w-full h-12 bg-slate-50 focus:bg-white transition-all rounded-xl text-sm font-medium text-slate-800 ${
-                        clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim())
+                        restrictMimosEmailOnly && clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim())
                           ? 'border-rose-400 focus:border-rose-500'
                           : 'border-slate-200 focus:border-blue-600'
                       }`}
                     />
-                    {clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim()) && (
+                    {restrictMimosEmailOnly && clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim()) && (
                       <span className="text-[11px] font-semibold text-rose-600 mt-1">
                         Please use your official @mimos.my email address.
                       </span>

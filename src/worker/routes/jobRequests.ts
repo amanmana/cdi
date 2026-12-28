@@ -40,10 +40,14 @@ async function notifyClientCancellation({
         Important notification regarding your job request #${ticketNo}.
       </div>
       <div style="max-width: 580px; margin: 20px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
-        <div style="background: linear-gradient(135deg, #991b1b, #dc2626); padding: 28px; text-align: center; border-radius: 16px;">
-          <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">REQUEST CANCELLED</h1>
-          <p style="color: #fca5a5; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">CDI Corporate Communication & Identity Portal</p>
-        </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+          <tr>
+            <td bgcolor="#b91c1c" style="background-color: #b91c1c; background-image: linear-gradient(135deg, #991b1b, #dc2626); padding: 28px; text-align: center; border-radius: 16px;">
+              <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">REQUEST CANCELLED</h1>
+              <p style="color: #fca5a5; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">CDI Corporate Communication &amp; Identity Portal</p>
+            </td>
+          </tr>
+        </table>
         <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
           <p style="font-size: 14px; color: #475569;">Hello <strong>${clientName || 'Client'}</strong>,</p>
           <p style="font-size: 14px; color: #475569; line-height: 1.6;">Your job request <strong>#${ticketNo}</strong> (${title}) has been cancelled/rejected by the Manager.</p>
@@ -115,10 +119,14 @@ async function notifyClientOnHold({
         Important update regarding your job request #${ticketNo}.
       </div>
       <div style="max-width: 580px; margin: 20px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
-        <div style="background: linear-gradient(135deg, #d97706, #f59e0b); padding: 28px; text-align: center; border-radius: 16px;">
-          <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">REQUEST PLACED ON HOLD</h1>
-          <p style="color: #fef3c7; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">CDI Corporate Communication & Identity Portal</p>
-        </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+          <tr>
+            <td bgcolor="#d97706" style="background-color: #d97706; background-image: linear-gradient(135deg, #d97706, #f59e0b); padding: 28px; text-align: center; border-radius: 16px;">
+              <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">REQUEST PLACED ON HOLD</h1>
+              <p style="color: #fef3c7; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">CDI Corporate Communication &amp; Identity Portal</p>
+            </td>
+          </tr>
+        </table>
         <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
           <p style="font-size: 14px; color: #475569;">Hello <strong>${clientName || 'Client'}</strong>,</p>
           <p style="font-size: 14px; color: #475569; line-height: 1.6;">Your job request <strong>#${ticketNo}</strong> (${title}) has been temporarily placed on hold by Manager <strong>${managerName}</strong>.</p>
@@ -159,6 +167,7 @@ async function notifyStaffAssignment({
   staffEmail,
   staffName,
   ticketNo,
+  jobId,
   title,
   unit,
   clientName,
@@ -173,6 +182,7 @@ async function notifyStaffAssignment({
   staffEmail: string;
   staffName: string;
   ticketNo: string;
+  jobId?: number;
   title: string;
   unit: string;
   clientName: string;
@@ -187,13 +197,20 @@ async function notifyStaffAssignment({
   if (!staffEmail) return;
 
   const isManager = actorRole === 'manager' || actorRole === 'admin';
+  const isUnitHead = actorRole === 'unit_head';
   const assignText = isManager
     ? `You have been assigned to handle a new job request by Manager <strong>${actorName}</strong>.`
+    : isUnitHead
+    ? `You have been assigned to handle a new job request by Head of Unit <strong>${actorName}</strong>.`
     : `You have been assigned to handle a new job invited by <strong>${actorName}</strong>.`;
 
-  const instructionLabel = isManager ? 'Manager Instructions:' : 'Instructions / Notes:';
+  const instructionLabel = isManager
+    ? 'Manager Instructions:'
+    : isUnitHead
+    ? 'Head of Unit Instructions:'
+    : 'Instructions / Notes:';
 
-  const detailUrl = `${origin}/portal/job-requests`;
+  const detailUrl = jobId ? `${origin}/portal/job-requests/${jobId}` : `${origin}/portal/job-requests`;
 
   const emailHtml = `
     <!DOCTYPE html>
@@ -205,10 +222,14 @@ async function notifyStaffAssignment({
         You have been assigned a new project task: #${ticketNo} (${title}).
       </div>
       <div style="max-width: 580px; margin: 20px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
-        <div style="background: linear-gradient(135deg, #059669, #10b981); padding: 28px; text-align: center; border-radius: 16px;">
-          <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">NEW JOB ASSIGNED</h1>
-          <p style="color: #a7f3d0; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">Unit: ${unit}</p>
-        </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+          <tr>
+            <td bgcolor="#059669" style="background-color: #059669; background-image: linear-gradient(135deg, #059669, #10b981); padding: 28px; text-align: center; border-radius: 16px;">
+              <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">NEW JOB ASSIGNED</h1>
+              <p style="color: #d1fae5; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">Unit: ${unit}</p>
+            </td>
+          </tr>
+        </table>
         <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
           <p style="font-size: 14px; color: #475569;">Hello <strong>${staffName}</strong>,</p>
           <p style="font-size: 14px; color: #475569; line-height: 1.6;">${assignText}</p>
@@ -224,11 +245,11 @@ async function notifyStaffAssignment({
 
           <div style="text-align: center; margin: 28px 0;">
             <a href="${detailUrl}" style="background-color: #059669; color: #ffffff; padding: 14px 28px; text-decoration: none; font-weight: 800; font-size: 14px; border-radius: 12px; display: inline-block; box-shadow: 0 4px 12px rgba(5,150,105,0.25);">
-              Open Staff Dashboard &rarr;
+              ${jobId ? 'Open Ticket Details' : 'Open Staff Dashboard'} &rarr;
             </a>
           </div>
           <hr style="border: 0; border-top: 1px solid #f1f5f9; margin: 24px 0;" />
-          <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">Official System Notification — CDI Management System</p>
+          <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">Official System Notification — CCI Request Portal</p>
         </div>
       </div>
     </body>
@@ -2470,7 +2491,7 @@ jobRequestsRouter.get('/:id', async (c) => {
       LIMIT 1
     `).bind(uName, uName).first<{ id: number; name: string; email: string; unit: string }>();
 
-    if (headRow && !targetUnitHeads.some(h => h.id === headRow.id)) {
+    if (headRow && !targetUnitHeads.some(h => h.id === headRow.id && h.unit.toLowerCase().trim() === headRow.unit.toLowerCase().trim())) {
       targetUnitHeads.push(headRow);
       if (!targetUnitHead) targetUnitHead = headRow;
     }
@@ -2609,18 +2630,28 @@ jobRequestsRouter.post('/:id/approve', async (c) => {
       managerDeptUnits = (mUnits || []).map(u => u.name.toLowerCase().trim());
     }
 
+    const newlyApprovedUnits: Array<{ unitName: string; serviceName: string }> = [];
+
     if (additionalDataObj.unit_assignments) {
       for (const [uName, uMeta] of Object.entries(additionalDataObj.unit_assignments as any)) {
         const targetUnit = (uMeta as any)?.unit_name || uName;
         const uClean = targetUnit.toLowerCase().trim();
         const belongsToManager = isAdminActor || managerDeptUnits.includes(uClean) || managerDeptUnits.some(m => uClean.startsWith(m) || uName.toLowerCase().trim().startsWith(m));
-        if (belongsToManager) {
+        const rTarget = (uMeta as any)?.routing_target || 'manager';
+        if (belongsToManager && rTarget === 'manager') {
+          const wasAlreadyApproved = Boolean((uMeta as any).manager_approved);
           (uMeta as any).manager_approved = true;
           (uMeta as any).manager_id = user.id;
           (uMeta as any).manager_name = user.name;
           (uMeta as any).manager_comment = comment || '';
           if ((uMeta as any).status !== 'accepted') {
             (uMeta as any).status = 'awaiting_head_assignment';
+          }
+          if (!wasAlreadyApproved) {
+            newlyApprovedUnits.push({
+              unitName: targetUnit,
+              serviceName: (uMeta as any)?.service_name || (uMeta as any)?.display_label || uName,
+            });
           }
         }
       }
@@ -2646,6 +2677,10 @@ jobRequestsRouter.post('/:id/approve', async (c) => {
       ).bind(finalStatus, finalStepName, JSON.stringify(additionalDataObj), request.id).run();
     } else {
       // Single unit without unit_assignments
+      newlyApprovedUnits.push({
+        unitName: request.unit || 'General',
+        serviceName: additionalDataObj?.service_name || request.service_type || request.unit || 'Job Request',
+      });
       await db.prepare(
         'UPDATE job_requests SET status = "manager_approval", current_step_name = "Unit Head Review & Staff Assignment", updated_at = CURRENT_TIMESTAMP WHERE id = ?'
       ).bind(request.id).run();
@@ -2663,7 +2698,121 @@ jobRequestsRouter.post('/:id/approve', async (c) => {
       comment || `Approved by Manager (${user.name}). Forwarded to Unit Head for staff assignment.`
     ).run();
 
-    return c.json({ success: true, message: 'Request approved by Manager and forwarded to Unit Head.' });
+    // Send email notification to the Unit Head(s) of the newly approved unit(s)
+    const notifiedUnitHeads: Array<{ name: string; email: string; units: string[] }> = [];
+    try {
+      const emailSetting = await db
+        .prepare("SELECT value FROM system_settings WHERE key = 'email_notifications_enabled'")
+        .first<{ value: string }>();
+      const isEmailEnabled = !emailSetting || emailSetting.value !== 'false';
+
+      if (isEmailEnabled && newlyApprovedUnits.length > 0) {
+        const recipientsByEmail = new Map<string, { name: string; email: string; items: Array<{ unitName: string; serviceName: string }> }>();
+
+        for (const item of newlyApprovedUnits) {
+          const headRow = await db.prepare(`
+            SELECT u.id, u.name, u.email, COALESCE(un.name, u.unit) as unit
+            FROM users u
+            LEFT JOIN units un ON un.head_id = u.id
+            WHERE (
+              LOWER(TRIM(un.name)) = LOWER(TRIM(?))
+              OR (
+                u.is_unit_head = 1 AND LOWER(TRIM(u.unit)) = LOWER(TRIM(?))
+              )
+            )
+            LIMIT 1
+          `).bind(item.unitName, item.unitName).first<{ id: number; name: string; email: string; unit: string }>();
+
+          if (headRow?.email) {
+            const emailKey = headRow.email.toLowerCase().trim();
+            if (!recipientsByEmail.has(emailKey)) {
+              recipientsByEmail.set(emailKey, { name: headRow.name, email: headRow.email, items: [] });
+            }
+            const entry = recipientsByEmail.get(emailKey)!;
+            if (!entry.items.some(i => i.unitName === item.unitName && i.serviceName === item.serviceName)) {
+              entry.items.push(item);
+            }
+          }
+        }
+
+        const origin = new URL(c.req.url).origin;
+        const jobUrl = `${origin}/portal/job-requests/${request.id}`;
+        const effectiveStart = start_date || request.start_date || 'Not Set';
+        const effectiveDeadline = deadline || request.deadline || 'Not Set';
+
+        for (const recipient of recipientsByEmail.values()) {
+          const unitSummaryHtml = recipient.items
+            .map(i => i.serviceName && i.serviceName.toLowerCase() !== i.unitName.toLowerCase()
+              ? `<strong>${i.serviceName}</strong> (Unit: ${i.unitName})`
+              : `<strong>${i.unitName}</strong>`)
+            .join('<br/>');
+
+          const htmlBody = `
+            <!DOCTYPE html>
+            <html>
+            <head><meta charset="utf-8"><title>Manager Approved - Assign Staff Team</title></head>
+            <body style="margin:0; padding:0; background-color:#f8fafc; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;">
+              <div style="display:none; max-height:0px; overflow:hidden;">
+                Job request #${request.ticket_no} has been approved by ${user.name} and is ready for staff assignment.
+              </div>
+              <div style="max-width: 580px; margin: 20px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+                  <tr>
+                    <td bgcolor="#059669" style="background-color: #059669; background-image: linear-gradient(135deg, #059669, #10b981); padding: 28px; text-align: center; border-radius: 16px;">
+                      <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">APPROVED — ASSIGN STAFF TEAM</h1>
+                      <p style="color: #d1fae5; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">CCI Request Portal &bull; Action Required by Head of Unit</p>
+                    </td>
+                  </tr>
+                </table>
+                <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
+                  <p style="font-size: 14px; color: #475569;">Hello <strong>${recipient.name}</strong>,</p>
+                  <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+                    A job request has been approved by Manager <strong>${user.name}</strong> and forwarded to you for staff team assignment.
+                  </p>
+
+                  <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 16px; border-radius: 12px; margin: 20px 0;">
+                    <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Ticket Number:</strong> <span style="color: #059669; font-weight: 800;">#${request.ticket_no}</span></p>
+                    <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Project Title:</strong> ${request.title}</p>
+                    <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Client:</strong> ${request.client_name || 'N/A'} (${request.client_email || '-'})</p>
+                    <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Approved Scope / Unit:</strong><br/>${unitSummaryHtml}</p>
+                    <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Timeline:</strong> Start ${effectiveStart} &rarr; Deadline ${effectiveDeadline}</p>
+                    ${comment ? `<p style="margin: 8px 0 0 0; font-size: 13px; color: #065f46;"><strong>Manager Note:</strong> ${comment}</p>` : ''}
+                  </div>
+
+                  <div style="text-align: center; margin: 28px 0;">
+                    <a href="${jobUrl}" style="background-color: #059669; color: #ffffff; padding: 14px 28px; text-decoration: none; font-weight: 800; font-size: 14px; border-radius: 12px; display: inline-block;">
+                      Review &amp; Assign Staff Team &rarr;
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </body>
+            </html>
+          `;
+
+          await sendGmail({
+            to: recipient.email,
+            subject: `[APPROVED - ASSIGN STAFF] #${request.ticket_no} - ${request.title}`,
+            html: htmlBody,
+            env: c.env as unknown as MailerEnv,
+          });
+
+          notifiedUnitHeads.push({
+            name: recipient.name,
+            email: recipient.email,
+            units: recipient.items.map(i => i.unitName),
+          });
+        }
+      }
+    } catch (emailErr) {
+      console.error('Failed to send Unit Head notification email after Manager approval:', emailErr);
+    }
+
+    return c.json({
+      success: true,
+      message: 'Request approved by Manager and forwarded to Unit Head.',
+      notifiedUnitHeads,
+    });
   }
 
   // -------------------------------------------------------------
@@ -2795,7 +2944,53 @@ jobRequestsRouter.post('/:id/approve', async (c) => {
       comment || `Staff team assigned by Unit Head (${user.name}).`
     ).run();
 
-    return c.json({ success: true, message: 'Team successfully assigned by Unit Head.' });
+    // Send email notification to assigned staff members
+    const notifiedStaff: Array<{ id: number; name: string; email: string }> = [];
+    try {
+      const assignedIdsToNotify: number[] = Array.isArray(staff_ids)
+        ? Array.from(new Set(staff_ids.map((sid: any) => Number(sid)).filter((n: number) => !isNaN(n) && n > 0)))
+        : [];
+
+      if (assignedIdsToNotify.length > 0) {
+        const placeholders = assignedIdsToNotify.map(() => '?').join(',');
+        const { results: assignedUsers } = await db
+          .prepare(`SELECT id, name, email, unit FROM users WHERE id IN (${placeholders})`)
+          .bind(...assignedIdsToNotify)
+          .all<{ id: number; name: string; email: string; unit: string }>();
+
+        const origin = new URL(c.req.url).origin;
+        const effectiveStart = start_date || request.start_date || undefined;
+        const effectiveDeadline = deadline || request.deadline || undefined;
+
+        for (const sUser of assignedUsers || []) {
+          if (!sUser.email) continue;
+          const sTask = staff_tasks && staff_tasks[sUser.id] ? String(staff_tasks[sUser.id]).trim() : '';
+          const noteText = [comment, sTask ? `Task: ${sTask}` : ''].filter(Boolean).join(' • ');
+
+          await notifyStaffAssignment({
+            staffEmail: sUser.email,
+            staffName: sUser.name,
+            ticketNo: request.ticket_no,
+            jobId: request.id,
+            title: request.title,
+            unit: sUser.unit || request.unit || 'Unit',
+            clientName: request.client_name,
+            actorName: user.name,
+            actorRole: 'unit_head',
+            startDate: effectiveStart,
+            deadline: effectiveDeadline,
+            comment: noteText || 'You have been assigned to handle this project.',
+            origin,
+            env: c.env as unknown as MailerEnv,
+          });
+          notifiedStaff.push({ id: sUser.id, name: sUser.name, email: sUser.email });
+        }
+      }
+    } catch (emailErr) {
+      console.error('Failed to send assigned staff notification emails:', emailErr);
+    }
+
+    return c.json({ success: true, message: 'Team successfully assigned by Unit Head.', notifiedStaff });
   }
 
   return c.json({ error: 'Unauthorized to approve this request.' }, 403);
@@ -3199,7 +3394,8 @@ jobRequestsRouter.post('/:id/update-team', async (c) => {
           const u = staffUnitMap[sid];
           return u && (u === baseUnit || u === uName.toLowerCase().trim());
         });
-        if (isCurrentHeadUnit || matchingStaffForThisUnit.length > 0) {
+        const isAdminActor = user.role === 'admin' || user.role === 'director';
+        if (isAdminActor || isCurrentHeadUnit || matchingStaffForThisUnit.length > 0) {
           (uMeta as any).assigned_staff_ids = matchingStaffForThisUnit;
           if (matchingStaffForThisUnit.length > 0) {
             const placeholders = matchingStaffForThisUnit.map(() => '?').join(',');
@@ -3211,6 +3407,9 @@ jobRequestsRouter.post('/:id/update-team', async (c) => {
             }
           } else {
             (uMeta as any).assigned_staff_names = [];
+            if ((uMeta as any).status === 'accepted') {
+              (uMeta as any).status = 'awaiting_head_assignment';
+            }
           }
         }
       }
@@ -3255,12 +3454,19 @@ jobRequestsRouter.post('/:id/update-team', async (c) => {
   }
   const assignedStr = Array.from(allAssignedIds).join(',');
 
-  // Merge staff_tasks into additional_data
+  // Merge staff_tasks into additional_data and prune tasks for removed staff
   if (staff_tasks && typeof staff_tasks === 'object') {
     additionalDataObj.staff_tasks = {
       ...(additionalDataObj.staff_tasks || {}),
       ...staff_tasks,
     };
+  }
+  const removedStaffIds = previousStaffIds.filter((pid: number) => !allAssignedIds.has(pid));
+  if (additionalDataObj.staff_tasks && typeof additionalDataObj.staff_tasks === 'object') {
+    for (const rid of removedStaffIds) {
+      delete additionalDataObj.staff_tasks[rid];
+      delete additionalDataObj.staff_tasks[String(rid)];
+    }
   }
 
   // If this is an Inter-Unit job and handoff is not yet initialized, set initial turn to the Origin Staff (e.g. Azuin)
@@ -3320,11 +3526,10 @@ jobRequestsRouter.post('/:id/update-team', async (c) => {
     UPDATE job_requests SET assigned_staff_ids = ?, status = ?, current_step_name = ?, additional_data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
   `).bind(assignedStr, newStatus, newStepName, additionalDataStr, request.id).run();
 
-  // Remove pending tasks for staff members who were unassigned from the team
-  const removedStaffIds = previousStaffIds.filter((pid: number) => !allAssignedIds.has(pid));
+  // Remove non-completed tasks (pending & in_progress) for staff members who were unassigned from the team
   for (const rid of removedStaffIds) {
     await db.prepare(
-      `DELETE FROM job_tasks WHERE job_request_id = ? AND assigned_to_user_id = ? AND status = 'pending'`
+      `DELETE FROM job_tasks WHERE job_request_id = ? AND assigned_to_user_id = ? AND status != 'completed'`
     ).bind(request.id, rid).run();
   }
 
@@ -3368,7 +3573,7 @@ jobRequestsRouter.post('/:id/update-team', async (c) => {
         return taskText ? `${u.name} (Task: "${taskText}")` : u.name;
       });
 
-      const origin = c.req.header('origin') || 'https://cdi-app.amanmana.workers.dev';
+      const origin = new URL(c.req.url).origin;
       for (const sUser of staffUsers) {
         // Send email ONLY to newly assigned staff members (skip staff members who were already assigned previously)
         if (!previousStaffIds.includes(sUser.id)) {
@@ -3377,16 +3582,17 @@ jobRequestsRouter.post('/:id/update-team', async (c) => {
             staffEmail: sUser.email,
             staffName: sUser.name,
             ticketNo: request.ticket_no,
+            jobId: request.id,
             title: request.title,
             unit: request.unit,
             clientName: request.client_name,
             actorName: user.name,
-            actorRole: user.role,
+            actorRole: user.is_unit_head && user.role !== 'manager' ? 'unit_head' : user.role,
             startDate: request.start_date,
             deadline: request.deadline,
             comment: sTask || 'You have been assigned to handle this project.',
             origin,
-            env: c.env,
+            env: c.env as unknown as MailerEnv,
           });
         }
       }
@@ -3490,24 +3696,53 @@ jobRequestsRouter.post('/:id/request-assistance', async (c) => {
   // Send email notification to target unit head if available
   if (targetUnitRow.head_email) {
     try {
-      const origin = c.req.header('origin') || 'https://cdi-app.amanmana.workers.dev';
+      const origin = new URL(c.req.url).origin;
+      const detailUrl = `${origin}/portal/job-requests/${request.id}`;
       await sendGmail({
         to: targetUnitRow.head_email,
-        subject: `[Assistance Request] #${request.ticket_no} - Support needed from ${targetUnitRow.name}`,
-        env: c.env,
+        subject: `[ASSISTANCE REQUEST] #${request.ticket_no} - Support needed from ${targetUnitRow.name}`,
+        env: c.env as unknown as MailerEnv,
         html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; rounded: 16px;">
-            <h2 style="color: #2563eb; margin-top: 0;">Cross-Unit Assistance Request</h2>
-            <p>Hello <strong>${targetUnitRow.head_name || 'Unit Head'}</strong>,</p>
-            <p><strong>${user.name}</strong> from unit <strong>${user.unit || 'Internal Team'}</strong> has requested collaboration/assistance from your unit (<strong>${targetUnitRow.name}</strong>) for project <strong>#${request.ticket_no} - ${request.title}</strong>.</p>
-            <div style="background-color: #f8fafc; border-left: 4px solid #2563eb; padding: 12px 16px; margin: 16px 0;">
-              <p style="margin: 0 0 6px 0;"><strong>Scope / Task Needed:</strong> ${task_description.trim()}</p>
-              ${suggestedStaffName ? `<p style="margin: 0 0 6px 0;"><strong>Suggested Staff:</strong> ${suggestedStaffName}</p>` : ''}
-              ${notes ? `<p style="margin: 0;"><strong>Notes:</strong> ${notes.trim()}</p>` : ''}
+          <!DOCTYPE html>
+          <html>
+          <head><meta charset="utf-8"><title>Cross-Unit Assistance Request</title></head>
+          <body style="margin:0; padding:0; background-color:#f8fafc; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;">
+            <div style="display:none; max-height:0px; overflow:hidden;">
+              ${user.name} requested assistance from ${targetUnitRow.name} for #${request.ticket_no}.
             </div>
-            <p>Please review and assign a staff member from your unit to assist on this project.</p>
-            <a href="${origin}/portal/job-requests/${request.id}" style="display: inline-block; padding: 10px 20px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 10px;">Review & Assign Staff</a>
-          </div>
+            <div style="max-width: 580px; margin: 20px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+                <tr>
+                  <td bgcolor="#4f46e5" style="background-color: #4f46e5; background-image: linear-gradient(135deg, #4338ca, #6366f1); padding: 28px; text-align: center; border-radius: 16px;">
+                    <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">CROSS-UNIT ASSISTANCE REQUEST</h1>
+                    <p style="color: #e0e7ff; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">Target Unit: ${targetUnitRow.name}</p>
+                  </td>
+                </tr>
+              </table>
+              <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
+                <p style="font-size: 14px; color: #475569;">Hello <strong>${targetUnitRow.head_name || 'Unit Head'}</strong>,</p>
+                <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+                  <strong>${user.name}</strong> from <strong>${user.unit || 'Internal Team'}</strong> has requested collaboration/assistance from your unit (<strong>${targetUnitRow.name}</strong>) for project <strong>#${request.ticket_no} - ${request.title}</strong>.
+                </p>
+                <div style="background-color: #eef2ff; border-left: 4px solid #4f46e5; padding: 16px; border-radius: 12px; margin: 20px 0;">
+                  <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Ticket Number:</strong> <span style="color: #4338ca; font-weight: 800;">#${request.ticket_no}</span></p>
+                  <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Project Title:</strong> ${request.title}</p>
+                  <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Scope / Task Needed:</strong> ${task_description.trim()}</p>
+                  ${suggestedStaffName ? `<p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Suggested Staff:</strong> ${suggestedStaffName}</p>` : ''}
+                  ${notes ? `<p style="margin: 0; font-size: 13px;"><strong>Additional Notes:</strong> ${notes.trim()}</p>` : ''}
+                </div>
+                <p style="font-size: 13px; color: #475569;">Please review and assign a staff member from your unit to assist on this project.</p>
+                <div style="text-align: center; margin: 28px 0;">
+                  <a href="${detailUrl}" style="background-color: #4f46e5; color: #ffffff; padding: 14px 28px; text-decoration: none; font-weight: 800; font-size: 14px; border-radius: 12px; display: inline-block;">
+                    Review &amp; Assign Staff &rarr;
+                  </a>
+                </div>
+                <hr style="border: 0; border-top: 1px solid #f1f5f9; margin: 24px 0;" />
+                <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">Official System Notification — CCI Request Portal</p>
+              </div>
+            </div>
+          </body>
+          </html>
         `,
       });
     } catch (e) {

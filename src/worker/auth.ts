@@ -2,6 +2,12 @@ import { SignJWT, jwtVerify } from 'jose';
 
 const JWT_SECRET = new TextEncoder().encode('cdi-antigravity-secret-key-2026');
 
+export interface ImpersonatorInfo {
+  id: number;
+  name: string;
+  email: string;
+}
+
 export interface AuthUser {
   id: number;
   name: string;
@@ -10,6 +16,7 @@ export interface AuthUser {
   unit?: string | null;
   phone?: string | null;
   avatar_url?: string | null;
+  impersonated_by?: ImpersonatorInfo | null;
 }
 
 export async function createToken(user: AuthUser): Promise<string> {
@@ -17,6 +24,20 @@ export async function createToken(user: AuthUser): Promise<string> {
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('7d')
+    .sign(JWT_SECRET);
+}
+
+export async function createImpersonationToken(
+  targetUser: AuthUser,
+  adminActor: ImpersonatorInfo
+): Promise<string> {
+  return await new SignJWT({
+    ...targetUser,
+    impersonated_by: adminActor,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('2h')
     .sign(JWT_SECRET);
 }
 
