@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Search, Trash2, Plus, X, UserCheck, Calendar, CheckCircle2, ArrowLeftRight, AlertCircle, FolderKanban, Sparkles, UserPlus, ChevronDown, Sliders, MessageSquare, Camera, Briefcase, Palette, Check } from 'lucide-react';
+import { Search, Trash2, Plus, X, UserCheck, Calendar, CheckCircle2, ArrowLeftRight, AlertCircle, FolderKanban, Sparkles, UserPlus, ChevronDown, Sliders, MessageSquare, Camera, Briefcase, Palette, Check, Mail } from 'lucide-react';
 import { OrgSelector, OrgSelection } from '../components/OrgSelector';
 import { AttachmentFilePicker, PendingShareLink } from '../components/AttachmentFilePicker';
 import { AiRewriteButton } from '../components/AiRewriteButton';
@@ -1889,6 +1889,32 @@ export const JobRequestsList: React.FC = () => {
                             Multiple Head Units selected — this directive will launch as a parallel <strong>Multi-Unit</strong> project so each Head Unit can assign and manage their team independently.
                           </p>
                         )}
+
+                        {(() => {
+                          const recipients = managerUnitHeads.filter(
+                            (hu) => selectedStaffIds.includes(hu.id) && Number(hu.id) !== Number(user?.id)
+                          );
+                          if (recipients.length === 0) return null;
+                          return (
+                            <div className="p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/80 text-[11px] text-emerald-800 space-y-1">
+                              <div className="font-extrabold flex items-center gap-1.5">
+                                <Mail className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                                <span>Email notification will be sent to ({recipients.length}):</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {recipients.map((r) => (
+                                  <span
+                                    key={r.id}
+                                    className="inline-flex items-center gap-1 bg-white border border-emerald-200 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-lg"
+                                  >
+                                    <span>{r.name}</span>
+                                    {r.email && <span className="text-slate-500 font-medium">({r.email})</span>}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   </>
@@ -2812,6 +2838,44 @@ export const JobRequestsList: React.FC = () => {
                 <p className="text-[10px] text-slate-400 font-medium mt-1.5">
                   The request will be sent to the Unit Head(s) of the chosen unit(s) for review, acceptance, and staff assignment.
                 </p>
+
+                {interUnitTargetUnits.length > 0 && (() => {
+                  const headRecipients: Array<{ unit: string; name: string | null; email: string | null }> = interUnitTargetUnits.map((uName) => {
+                    const unitObj = unitsList.find((u: any) => u.name?.toLowerCase().trim() === uName.toLowerCase().trim());
+                    const headObj =
+                      (unitObj?.head_id
+                        ? staffMembers.find((m: any) => Number(m.id) === Number(unitObj.head_id))
+                        : null) ||
+                      staffMembers.find(
+                        (m: any) => Boolean(m.is_unit_head) && m.unit?.toLowerCase().trim() === uName.toLowerCase().trim()
+                      );
+                    return {
+                      unit: uName,
+                      name: headObj?.name || null,
+                      email: headObj?.email || null,
+                    };
+                  });
+                  return (
+                    <div className="mt-2 p-2.5 bg-indigo-50/70 border border-indigo-200/80 rounded-xl text-[11px] text-indigo-900 space-y-1">
+                      <div className="font-extrabold flex items-center gap-1.5 text-indigo-700">
+                        <Mail className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
+                        <span>Email notification will be sent to Unit Head(s):</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {headRecipients.map((hr) => (
+                          <span
+                            key={hr.unit}
+                            className="inline-flex items-center gap-1 bg-white border border-indigo-200 text-indigo-900 text-[10px] font-bold px-2 py-0.5 rounded-lg"
+                          >
+                            <span>{hr.name || 'Unassigned Head'}</span>
+                            <span className="text-indigo-500 font-semibold">• {hr.unit}</span>
+                            {hr.email && <span className="text-slate-500 font-medium">({hr.email})</span>}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Origin Unit Staff Selection (Staff under requester's unit/department) */}

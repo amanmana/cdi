@@ -1673,14 +1673,16 @@ jobRequestsRouter.post('/create-internal', async (c) => {
     const requestId = res.meta.last_row_id as number;
 
     let staffNamesStr = user.name;
+    let staffUsersToNotify: Array<{ id: number; name: string; email: string; unit?: string }> = [];
     if (rawSelectedIds.length > 0) {
       const placeholders = rawSelectedIds.map(() => '?').join(',');
       const { results: staffUsers } = await db
-        .prepare(`SELECT name FROM users WHERE id IN (${placeholders})`)
+        .prepare(`SELECT id, name, email, unit FROM users WHERE id IN (${placeholders})`)
         .bind(...rawSelectedIds)
-        .all();
+        .all<{ id: number; name: string; email: string; unit?: string }>();
       if (staffUsers && staffUsers.length > 0) {
-        staffNamesStr = staffUsers.map((u: any) => u.name).join(', ');
+        staffNamesStr = staffUsers.map((u) => u.name).join(', ');
+        staffUsersToNotify = staffUsers.filter((u) => Number(u.id) !== Number(user.id) && Boolean(u.email));
       }
     }
 
@@ -1699,6 +1701,34 @@ jobRequestsRouter.post('/create-internal', async (c) => {
           : `Created internal job "${String(title).trim()}" for ${targetUnit}. Assigned: ${staffNamesStr}`
       )
       .run();
+
+    // Send email notification to assigned Head Units / Staff (excluding creator)
+    if (staffUsersToNotify.length > 0 && finalStatus !== 'completed') {
+      const origin = new URL(c.req.url).origin;
+      const actorRoleLabel = user.is_unit_head && user.role !== 'manager' && user.role !== 'admin' ? 'unit_head' : user.role;
+      for (const sUser of staffUsersToNotify) {
+        try {
+          await notifyStaffAssignment({
+            staffEmail: sUser.email,
+            staffName: sUser.name,
+            ticketNo,
+            jobId: requestId,
+            title: String(title).trim(),
+            unit: sUser.unit || targetUnit,
+            clientName: finalClientName,
+            actorName: user.name,
+            actorRole: actorRoleLabel,
+            startDate: start_date || todayStr,
+            deadline: deadline || start_date || todayStr,
+            comment: description?.trim() || 'You have been assigned to this Internal Job Request.',
+            origin,
+            env: c.env as unknown as MailerEnv,
+          });
+        } catch (emailErr) {
+          console.error('Failed to send internal job assignment email to', sUser.email, emailErr);
+        }
+      }
+    }
 
     if (finalStatus === 'completed') {
       await db
@@ -1895,6 +1925,48 @@ jobRequestsRouter.post('/self-initiated', async (c) => {
       )
       .bind(requestId, user.id, user.name, stepName, `Self-initiated task created for client "${clientNameVal}"`).run();
 
+    // Notify any other assigned colleagues (excluding creator) when status is active
+    if (finalStatus !== 'completed' && assignedStr) {
+      try {
+        const otherStaffIds = assignedStr
+          .split(',')
+          .map((id: string) => Number(id.trim()))
+          .filter((n: number) => !isNaN(n) && n > 0 && n !== Number(user.id));
+
+        if (otherStaffIds.length > 0) {
+          const placeholders = otherStaffIds.map(() => '?').join(',');
+          const { results: otherUsers } = await db
+            .prepare(`SELECT id, name, email, unit FROM users WHERE id IN (${placeholders})`)
+            .bind(...otherStaffIds)
+            .all<{ id: number; name: string; email: string; unit?: string }>();
+
+          const origin = new URL(c.req.url).origin;
+          const actorRoleLabel = user.is_unit_head && user.role !== 'manager' && user.role !== 'admin' ? 'unit_head' : user.role;
+          for (const sUser of otherUsers || []) {
+            if (!sUser.email) continue;
+            await notifyStaffAssignment({
+              staffEmail: sUser.email,
+              staffName: sUser.name,
+              ticketNo,
+              jobId: requestId,
+              title: title.trim(),
+              unit: sUser.unit || targetUnit,
+              clientName: clientNameVal,
+              actorName: user.name,
+              actorRole: actorRoleLabel,
+              startDate: start_date || new Date().toISOString().split('T')[0],
+              deadline: deadline || undefined,
+              comment: description?.trim() || 'You have been assigned to this task.',
+              origin,
+              env: c.env as unknown as MailerEnv,
+            });
+          }
+        }
+      } catch (emailErr) {
+        console.error('Failed to send direct task assignment email:', emailErr);
+      }
+    }
+
     if (finalStatus === 'completed') {
       const staffIdList = assignedStr.split(',').map((id: string) => Number(id.trim())).filter(Boolean);
       for (const targetStaffId of staffIdList) {
@@ -1987,7 +2059,7 @@ jobRequestsRouter.post('/inter-unit', async (c) => {
     for (const uName of requestedUnitsList) {
       const uRow = await db
         .prepare(`
-          SELECT u.id, u.department_id, u.name, u.head_id, h.name as head_name
+          SELECT u.id, u.department_id, u.name, u.head_id, h.name as head_name, h.email as head_email
           FROM units u
           LEFT JOIN users h ON h.id = u.head_id
           WHERE u.name = ? OR CAST(u.id AS TEXT) = ?
@@ -2156,25 +2228,105 @@ jobRequestsRouter.post('/inter-unit', async (c) => {
       .bind(requestId, title.trim(), originStaffRow.id, user.id)
       .run();
 
-    // Notify origin staff by email if email available
-    if (originStaffRow.email) {
-      const origin = c.req.header('origin') || 'https://cdi-app.amanmana.workers.dev';
+    const origin = new URL(c.req.url).origin;
+
+    // 1. Notify origin staff by email (skip if creator assigned themselves)
+    if (originStaffRow.email && Number(originStaffRow.id) !== Number(user.id)) {
       try {
         await notifyStaffAssignment({
           staffEmail: originStaffRow.email,
           staffName: originStaffRow.name,
           ticketNo,
+          jobId: requestId,
           title: title.trim(),
           unit: requesterUnitName,
+          clientName,
+          actorName: user.name,
+          actorRole: user.is_unit_head && user.role !== 'manager' && user.role !== 'admin' ? 'unit_head' : user.role,
           startDate: start_date || new Date().toISOString().split('T')[0],
-          deadline: deadline || null,
+          deadline: deadline || undefined,
           comment: `You have been assigned as the originating department specialist for this Inter-Unit collaboration.`,
           origin,
-          env: c.env,
+          env: c.env as unknown as MailerEnv,
         });
       } catch (emailErr) {
         console.error('Failed to dispatch origin staff notification email:', emailErr);
       }
+    }
+
+    // 2. Notify Target Unit Head(s) by email (deduplicated by email)
+    try {
+      const targetHeadsByEmail = new Map<string, { name: string; email: string; units: string[] }>();
+      for (const uRow of targetUnitRows) {
+        if (!uRow.head_email) continue;
+        const emailKey = String(uRow.head_email).toLowerCase().trim();
+        if (!targetHeadsByEmail.has(emailKey)) {
+          targetHeadsByEmail.set(emailKey, {
+            name: uRow.head_name || 'Unit Head',
+            email: uRow.head_email,
+            units: [uRow.name],
+          });
+        } else {
+          const entry = targetHeadsByEmail.get(emailKey)!;
+          if (!entry.units.includes(uRow.name)) entry.units.push(uRow.name);
+        }
+      }
+
+      const detailUrl = `${origin}/portal/job-requests/${requestId}`;
+      for (const head of targetHeadsByEmail.values()) {
+        const unitsLabel = head.units.join(', ');
+        const htmlBody = `
+          <!DOCTYPE html>
+          <html>
+          <head><meta charset="utf-8"><title>Inter-Unit Job Request</title></head>
+          <body style="margin:0; padding:0; background-color:#f8fafc; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;">
+            <div style="display:none; max-height:0px; overflow:hidden;">
+              New Inter-Unit Job Request #${ticketNo} from ${user.name} for ${unitsLabel}.
+            </div>
+            <div style="max-width: 580px; margin: 20px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+                <tr>
+                  <td bgcolor="#4338ca" style="background-color: #4338ca; background-image: linear-gradient(135deg, #3730a3, #4f46e5); padding: 28px; text-align: center; border-radius: 16px;">
+                    <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">INTER-UNIT JOB REQUEST</h1>
+                    <p style="color: #e0e7ff; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">Target Unit: ${unitsLabel}</p>
+                  </td>
+                </tr>
+              </table>
+              <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
+                <p style="font-size: 14px; color: #475569;">Hello <strong>${head.name}</strong>,</p>
+                <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+                  <strong>${user.name}</strong> (${requesterUnitName}) has submitted an Inter-Unit collaboration request for <strong>${unitsLabel}</strong>. Please review and assign your team member(s).
+                </p>
+                <div style="background-color: #eef2ff; border-left: 4px solid #4f46e5; padding: 16px; border-radius: 12px; margin: 20px 0;">
+                  <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Ticket Number:</strong> <span style="color: #4338ca; font-weight: 800;">#${ticketNo}</span></p>
+                  <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Project Title:</strong> ${title.trim()}</p>
+                  <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Origin Specialist:</strong> ${originStaffName} (${requesterUnitName})</p>
+                  <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Target Unit(s):</strong> ${unitsLabel}</p>
+                  ${deadline ? `<p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Target Deadline:</strong> <span style="color: #dc2626; font-weight: 700;">${deadline}</span></p>` : ''}
+                  ${description?.trim() ? `<p style="margin: 6px 0 0 0; font-size: 13px; color: #312e81;"><strong>Requirements:</strong> ${description.trim()}</p>` : ''}
+                </div>
+                <div style="text-align: center; margin: 28px 0;">
+                  <a href="${detailUrl}" style="background-color: #4f46e5; color: #ffffff; padding: 14px 28px; text-decoration: none; font-weight: 800; font-size: 14px; border-radius: 12px; display: inline-block;">
+                    Review &amp; Assign Staff &rarr;
+                  </a>
+                </div>
+                <hr style="border: 0; border-top: 1px solid #f1f5f9; margin: 24px 0;" />
+                <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">Official System Notification — CCI Request Portal</p>
+              </div>
+            </div>
+          </body>
+          </html>
+        `;
+
+        await sendGmail({
+          to: head.email,
+          subject: `[INTER-UNIT REQUEST] #${ticketNo} - ${title.trim()} (${unitsLabel})`,
+          html: htmlBody,
+          env: c.env as unknown as MailerEnv,
+        });
+      }
+    } catch (headEmailErr) {
+      console.error('Failed to dispatch Inter-Unit Target Unit Head email:', headEmailErr);
     }
 
     await db
