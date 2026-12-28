@@ -1041,12 +1041,40 @@ auth.get('/impersonate/logs', async (c) => {
   try {
     await ensureImpersonationLogsTable(c.env.DB);
     const { results } = await c.env.DB
-      .prepare('SELECT * FROM impersonation_logs ORDER BY created_at DESC, id DESC LIMIT 50')
+      .prepare('SELECT * FROM impersonation_logs ORDER BY created_at DESC, id DESC LIMIT 200')
       .all();
     return c.json({ logs: results || [] });
   } catch (err) {
     console.error('Failed to fetch impersonation logs:', err);
     return c.json({ logs: [] });
+  }
+});
+
+// DELETE /api/auth/impersonate/logs - Admin-only clear impersonation audit logs
+auth.delete('/impersonate/logs', async (c) => {
+  const authHeader = c.req.header('Authorization');
+  const token = authHeader ? authHeader.replace('Bearer ', '') : null;
+  if (!token) return c.json({ error: 'Unauthorized' }, 401);
+
+  const payload = await verifyToken(token);
+  if (!payload) return c.json({ error: 'Session expired' }, 401);
+
+  const callerRow = await c.env.DB
+    .prepare('SELECT role FROM users WHERE id = ?')
+    .bind(payload.id)
+    .first<{ role: string }>();
+
+  if (!callerRow || callerRow.role !== 'admin') {
+    return c.json({ error: 'Forbidden' }, 403);
+  }
+
+  try {
+    await ensureImpersonationLogsTable(c.env.DB);
+    await c.env.DB.prepare('DELETE FROM impersonation_logs').run();
+    return c.json({ success: true });
+  } catch (err: any) {
+    console.error('Failed to clear impersonation logs:', err);
+    return c.json({ error: err?.message || 'Failed to clear logs' }, 500);
   }
 });
 
