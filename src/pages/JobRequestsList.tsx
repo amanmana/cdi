@@ -2379,10 +2379,12 @@ export const JobRequestsList: React.FC = () => {
                         </div>
 
                         {selfStatus !== 'completed' && (() => {
-                          const recipients = staffMembers.filter(
+                          const selectedNumIds = selfAssigneeIds.map(Number);
+                          const pool = unitStaffList.length > 0 ? unitStaffList : staffMembers;
+                          const recipients = pool.filter(
                             (m: any) =>
-                              selfAssigneeIds.includes(String(m.id)) &&
-                              String(m.id) !== String(user?.id)
+                              selectedNumIds.includes(Number(m.id)) &&
+                              Number(m.id) !== Number(user?.id)
                           );
                           if (recipients.length === 0) return null;
                           return (
