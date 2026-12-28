@@ -2377,6 +2377,34 @@ export const JobRequestsList: React.FC = () => {
                               );
                             })}
                         </div>
+
+                        {selfStatus !== 'completed' && (() => {
+                          const recipients = staffMembers.filter(
+                            (m: any) =>
+                              selfAssigneeIds.includes(String(m.id)) &&
+                              String(m.id) !== String(user?.id)
+                          );
+                          if (recipients.length === 0) return null;
+                          return (
+                            <div className="mt-2.5 p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/80 text-[11px] text-emerald-800 space-y-1">
+                              <div className="font-extrabold flex items-center gap-1.5">
+                                <Mail className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                                <span>Email notification will be sent to ({recipients.length}):</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {recipients.map((r: any) => (
+                                  <span
+                                    key={r.id}
+                                    className="inline-flex items-center gap-1 bg-white border border-emerald-200 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-lg"
+                                  >
+                                    <span>{r.name}</span>
+                                    {r.email && <span className="text-slate-500 font-medium">({r.email})</span>}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   )}
