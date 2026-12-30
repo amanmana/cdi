@@ -2498,10 +2498,22 @@ export const PublicHome: React.FC = () => {
       {showReviewModal && (
         <div className="fixed inset-0 z-[9999] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 antialiased">
           <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Modal Header */}
-            <div className="px-6 py-5 bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+            {/* Modal Header with Drifting Starfield & Ambient Aurora */}
+            <div className="relative overflow-hidden px-6 py-5 bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white flex items-center justify-between gap-3 shrink-0">
+              {/* Animated Drifting Starfield Layer */}
+              <div className="absolute inset-0 mega-banner-stars opacity-85 pointer-events-none" aria-hidden="true" />
+              {/* Subtle Ambient Aurora Glow */}
+              <div
+                className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-blue-500/20 blur-2xl mega-aurora-a pointer-events-none"
+                aria-hidden="true"
+              />
+              <div
+                className="absolute left-1/3 -bottom-16 w-44 h-44 rounded-full bg-indigo-500/20 blur-2xl mega-aurora-b pointer-events-none"
+                aria-hidden="true"
+              />
+
+              <div className="relative z-10 flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/10 flex items-center justify-center shrink-0">
                   <Eye className="w-5 h-5 text-blue-200" />
                 </div>
                 <div className="min-w-0">
@@ -2518,7 +2530,7 @@ export const PublicHome: React.FC = () => {
                 type="button"
                 disabled={loading}
                 onClick={() => setShowReviewModal(false)}
-                className="btn btn-sm btn-ghost btn-circle text-blue-200 hover:text-white disabled:opacity-40"
+                className="relative z-10 btn btn-sm btn-ghost btn-circle text-blue-200 hover:text-white hover:bg-white/10 disabled:opacity-40"
                 title="Close review"
               >
                 <X className="w-5 h-5" />
