@@ -199,12 +199,55 @@ const SimpleDoughnutChart: React.FC<{
   baseLabel?: string;
   footnote?: string;
 }> = ({ title, slices, emptyText = 'No data recorded yet', baseLabel, footnote }) => {
-  const total = slices.reduce((sum, s) => sum + s.value, 0);
-  const radius = 64;
-  const strokeWidth = 28;
-  const circumference = 2 * Math.PI * radius;
+  const activeSlices = slices.filter((s) => s.value > 0);
+  const total = activeSlices.reduce((sum, s) => sum + s.value, 0);
 
-  let cumulativePercent = 0;
+  const cx = 90;
+  const cy = 90;
+  const outerR = 80;
+  const innerR = 50;
+  const labelR = (outerR + innerR) / 2;
+
+  const polar = (r: number, angleDeg: number) => {
+    const rad = ((angleDeg - 90) * Math.PI) / 180;
+    return {
+      x: cx + r * Math.cos(rad),
+      y: cy + r * Math.sin(rad),
+    };
+  };
+
+  const buildArcPath = (startDeg: number, endDeg: number) => {
+    const largeArc = endDeg - startDeg > 180 ? 1 : 0;
+    const p1 = polar(outerR, startDeg);
+    const p2 = polar(outerR, endDeg);
+    const p3 = polar(innerR, endDeg);
+    const p4 = polar(innerR, startDeg);
+    return [
+      `M ${p1.x} ${p1.y}`,
+      `A ${outerR} ${outerR} 0 ${largeArc} 1 ${p2.x} ${p2.y}`,
+      `L ${p3.x} ${p3.y}`,
+      `A ${innerR} ${innerR} 0 ${largeArc} 0 ${p4.x} ${p4.y}`,
+      'Z',
+    ].join(' ');
+  };
+
+  let currentAngle = 0;
+  const arcItems = activeSlices.map((slice) => {
+    const sweep = total > 0 ? (slice.value / total) * 360 : 0;
+    const startDeg = currentAngle;
+    const endDeg = currentAngle + sweep;
+    const midDeg = startDeg + sweep / 2;
+    const pct = total > 0 ? Math.round((slice.value / total) * 100) : 0;
+    currentAngle = endDeg;
+    return {
+      ...slice,
+      startDeg,
+      endDeg,
+      midDeg,
+      pct,
+      labelPos: polar(labelR, midDeg),
+    };
+  });
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6 flex flex-col justify-between gap-4">
@@ -224,38 +267,44 @@ const SimpleDoughnutChart: React.FC<{
           </div>
         ) : (
           <div className="flex flex-col sm:flex-row items-center gap-6">
-            {/* SVG Doughnut */}
+            {/* Razor-sharp SVG Annular Path Doughnut */}
             <div className="relative w-44 h-44 shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 180 180" className="w-full h-full -rotate-90">
-                <circle
-                  cx="90"
-                  cy="90"
-                  r={radius}
-                  fill="none"
-                  stroke="#f1f5f9"
-                  strokeWidth={strokeWidth}
-                />
-                {slices.map((slice) => {
-                  if (slice.value <= 0) return null;
-                  const percent = slice.value / total;
-                  const dashLength = percent * circumference;
-                  const dashOffset = -cumulativePercent * circumference;
-                  cumulativePercent += percent;
-                  return (
-                    <circle
-                      key={slice.label}
-                      cx="90"
-                      cy="90"
-                      r={radius}
-                      fill="none"
-                      stroke={slice.color}
-                      strokeWidth={strokeWidth}
-                      strokeDasharray={`${dashLength} ${circumference - dashLength}`}
-                      strokeDashoffset={dashOffset}
-                      className="transition-all duration-500"
-                    />
-                  );
-                })}
+              <svg viewBox="0 0 180 180" className="w-full h-full">
+                {arcItems.length === 1 ? (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={(outerR + innerR) / 2}
+                    fill="none"
+                    stroke={arcItems[0].color}
+                    strokeWidth={outerR - innerR}
+                  />
+                ) : (
+                  arcItems.map((arc) => (
+                    <g key={arc.label}>
+                      <path
+                        d={buildArcPath(arc.startDeg, arc.endDeg)}
+                        fill={arc.color}
+                        stroke="#ffffff"
+                        strokeWidth={1.5}
+                        strokeLinejoin="round"
+                      />
+                      {arc.pct >= 12 && (
+                        <text
+                          x={arc.labelPos.x}
+                          y={arc.labelPos.y}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fill="#ffffff"
+                          fontSize="10"
+                          fontWeight="800"
+                        >
+                          {arc.pct}%
+                        </text>
+                      )}
+                    </g>
+                  ))
+                )}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
                 <span className="text-2xl font-black text-slate-900 leading-none">{total}</span>
