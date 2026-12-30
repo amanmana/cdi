@@ -381,17 +381,21 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
       const captureWidth = Math.max(
         elem.offsetWidth,
         scrollChild ? scrollChild.scrollWidth + 32 : 0
-      );
+      ) + 16;
+      const captureHeight = Math.max(elem.scrollHeight, elem.offsetHeight) + 28;
 
       const captureOptions = {
         pixelRatio: 2,
         backgroundColor: '#ffffff',
         cacheBust: true,
         width: captureWidth,
+        height: captureHeight,
         style: {
           overflow: 'visible',
-          width: `${captureWidth}px`,
+          width: `${captureWidth - 16}px`,
           maxWidth: 'none',
+          padding: '8px 8px 20px 8px',
+          boxSizing: 'border-box',
         },
         filter: (node: HTMLElement) => {
           if (!(node instanceof HTMLElement)) return true;
