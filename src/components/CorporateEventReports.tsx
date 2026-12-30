@@ -377,25 +377,23 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
         import('html-to-image'),
       ]);
 
+      const rect = elem.getBoundingClientRect();
       const scrollChild = elem.querySelector('.overflow-x-auto') as HTMLElement | null;
-      const captureWidth = Math.max(
-        elem.offsetWidth,
-        scrollChild ? scrollChild.scrollWidth + 32 : 0
-      ) + 16;
-      const captureHeight = Math.max(elem.scrollHeight, elem.offsetHeight) + 28;
+      const baseWidth = Math.ceil(
+        Math.max(rect.width, elem.offsetWidth, scrollChild ? scrollChild.scrollWidth + 32 : 0)
+      );
+      const baseHeight = Math.ceil(Math.max(rect.height, elem.scrollHeight, elem.offsetHeight));
 
       const captureOptions = {
         pixelRatio: 2,
         backgroundColor: '#ffffff',
         cacheBust: true,
-        width: captureWidth,
-        height: captureHeight,
+        width: baseWidth + 4,
+        height: baseHeight + 4,
         style: {
-          overflow: 'visible',
-          width: `${captureWidth - 16}px`,
+          margin: '0',
+          width: `${baseWidth}px`,
           maxWidth: 'none',
-          padding: '8px 8px 20px 8px',
-          boxSizing: 'border-box',
         },
         filter: (node: HTMLElement) => {
           if (!(node instanceof HTMLElement)) return true;
