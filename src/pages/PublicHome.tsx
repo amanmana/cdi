@@ -154,6 +154,38 @@ export const PublicHome: React.FC = () => {
   const [fileErrorByKey, setFileErrorByKey] = useState<Record<string, string>>({});
   const [dragOverFieldKey, setDragOverFieldKey] = useState<string | null>(null);
   const [showReviewModal, setShowReviewModal] = useState<boolean>(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [validationIssues, setValidationIssues] = useState<
+    Array<{ key: string; label: string; message: string; elementId: string; unitIdx?: number }>
+  >([]);
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setValidationIssues((prev) => (prev.some((i) => i.key === key) ? prev.filter((i) => i.key !== key) : prev));
+  };
+
+  const focusValidationIssue = (issue: { elementId: string; unitIdx?: number }) => {
+    if (typeof issue.unitIdx === 'number') {
+      setActiveUnitIndex(issue.unitIdx);
+    }
+    setTimeout(() => {
+      const el = document.getElementById(issue.elementId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const focusable = el.matches('input, textarea, select')
+          ? (el as HTMLElement)
+          : (el.querySelector('input, textarea, select') as HTMLElement | null);
+        if (focusable) {
+          focusable.focus({ preventScroll: true });
+        }
+      }
+    }, typeof issue.unitIdx === 'number' ? 120 : 40);
+  };
 
   useEffect(() => {
     // Only auto-fill if the logged-in user is a client.
@@ -286,6 +318,7 @@ export const PublicHome: React.FC = () => {
         return [...prev, key];
       }
     });
+    clearFieldError('units');
     setError(null);
   };
 
@@ -297,6 +330,7 @@ export const PublicHome: React.FC = () => {
         description: val,
       },
     }));
+    if (val.trim()) clearFieldError(`unit::${key}::scope`);
   };
 
   const handleUnitFieldChange = (key: string, fieldId: string, val: string) => {
@@ -310,6 +344,7 @@ export const PublicHome: React.FC = () => {
         },
       },
     }));
+    if (val && String(val).trim()) clearFieldError(`unit::${key}::field::${fieldId}`);
   };
 
   const [activeUnitIndex, setActiveUnitIndex] = useState(0);
@@ -345,79 +380,162 @@ export const PublicHome: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    const issues: Array<{ key: string; label: string; message: string; elementId: string; unitIdx?: number }> = [];
+
     if (selectedItems.length === 0) {
-      setError('Please select at least one Target Service Unit or Custom Service.');
-      return;
+      issues.push({
+        key: 'units',
+        label: 'Target Service Units',
+        message: 'Please select at least one service unit or custom service.',
+        elementId: 'section-target-units',
+      });
+    }
+
+    if (!clientName.trim()) {
+      issues.push({
+        key: 'clientName',
+        label: 'Full Name',
+        message: 'Please enter your full name.',
+        elementId: 'field-client-name',
+      });
+    }
+
+    const trimmedEmail = clientEmail.trim();
+    if (!trimmedEmail) {
+      issues.push({
+        key: 'clientEmail',
+        label: 'Email Address',
+        message: restrictMimosEmailOnly
+          ? 'Please enter your official @mimos.my email address.'
+          : 'Please enter your email address.',
+        elementId: 'field-client-email',
+      });
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      issues.push({
+        key: 'clientEmail',
+        label: 'Email Address',
+        message: 'Please enter a valid email address format (e.g. name@mimos.my).',
+        elementId: 'field-client-email',
+      });
+    } else if (restrictMimosEmailOnly && !/^[^\s@]+@mimos\.my$/i.test(trimmedEmail)) {
+      issues.push({
+        key: 'clientEmail',
+        label: 'Email Address',
+        message: 'Only official @mimos.my email addresses are permitted.',
+        elementId: 'field-client-email',
+      });
+    }
+
+    if (!orgSelection.company || !orgSelection.department) {
+      issues.push({
+        key: 'org',
+        label: 'Organization & Department',
+        message: 'Please select your Company and Department / Unit.',
+        elementId: 'field-org-selector',
+      });
+    }
+
+    if (!title.trim()) {
+      issues.push({
+        key: 'title',
+        label: 'Master Job Title',
+        message: 'Please enter a clear title for your job request.',
+        elementId: 'field-master-title',
+      });
+    }
+
+    if (!deadline) {
+      issues.push({
+        key: 'deadline',
+        label: 'Target Deadline',
+        message: 'Please choose your target completion deadline.',
+        elementId: 'field-target-deadline',
+      });
     }
 
     // Check required fields for each selected unit
     for (let i = 0; i < selectedItems.length; i++) {
       const item = selectedItems[i];
       const scopeData = unitScopes[item.key];
-      const scopeText = scopeData?.description;
-      if (!scopeText || !scopeText.trim()) {
-        setActiveUnitIndex(i);
-        setError(`Please specify the scope/deliverables description for [${item.display_label}].`);
-        return;
+      const unitTag = selectedItems.length > 1 ? `${item.display_label}: ` : '';
+
+      if (!scopeData?.description || !scopeData.description.trim()) {
+        issues.push({
+          key: `unit::${item.key}::scope`,
+          label: `${unitTag}Scope of Work`,
+          message: `Please describe the scope of work or deliverables for ${item.display_label}.`,
+          elementId: `field-unit-scope-${item.key}`,
+          unitIdx: i,
+        });
       }
-      const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal' && f.type !== 'divider');
+
+      const publicFields = (item.form_schema || []).filter((f: any) => (f?.scope || 'public') !== 'internal' && f.type !== 'divider');
       for (const field of publicFields) {
-        if (field.required && !scopeData?.fields?.[field.id]) {
-          setActiveUnitIndex(i);
-          setError(`Please complete [${field.label}] for ${item.display_label}.`);
-          return;
-        }
-      }
-    }
+        if (!field.required) continue;
 
-    if (!clientName.trim() || !clientEmail.trim()) {
-      setError(
-        restrictMimosEmailOnly
-          ? 'Please enter your full name and official @mimos.my email address.'
-          : 'Please enter your full name and email address.'
-      );
-      return;
-    }
-
-    if (restrictMimosEmailOnly && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim())) {
-      setError('Only official @mimos.my email addresses are permitted to submit a job request.');
-      return;
-    }
-
-    if (!deadline) {
-      setError('Please specify a target completion deadline.');
-      return;
-    }
-
-    if (!orgSelection.company || !orgSelection.department) {
-      setError('Please select your Company and Department / Unit under Applicant Information.');
-      return;
-    }
-
-    if (!DISABLE_TURNSTILE && !turnstileToken) {
-      setError('Please complete the security verification (Turnstile) before submitting.');
-      return;
-    }
-
-    // Validate required file attachment fields (accepts files OR shared cloud links)
-    for (let i = 0; i < selectedItems.length; i++) {
-      const item = selectedItems[i];
-      const publicFields = (item.form_schema || []).filter((f: any) => (f?.scope || 'public') !== 'internal');
-      for (const field of publicFields) {
-        if (field.type === 'file' && field.required) {
+        if (field.type === 'file') {
           const fk = `${item.key}::${field.id}`;
           const attachedFiles = unitFiles[fk] || [];
           const attachedLinks = unitLinks[fk] || [];
           if (attachedFiles.length === 0 && attachedLinks.length === 0) {
-            setActiveUnitIndex(i);
-            setError(`Please upload a file or add a link for "${field.label}" (${item.display_label || item.target_unit_name}).`);
-            return;
+            issues.push({
+              key: `unit::${item.key}::field::${field.id}`,
+              label: `${unitTag}${field.label}`,
+              message: `Please upload a file or add a shared link for "${field.label}".`,
+              elementId: `field-unit-${item.key}-${field.id}`,
+              unitIdx: i,
+            });
+          }
+        } else {
+          const val = scopeData?.fields?.[field.id];
+          const isEmpty = !val || (typeof val === 'string' && !val.trim());
+          if (isEmpty) {
+            const actionVerb =
+              field.type === 'select' || field.type === 'radio'
+                ? 'Please select an option for'
+                : field.type === 'checkbox'
+                ? 'Please select at least one option for'
+                : field.type === 'date'
+                ? 'Please pick a date for'
+                : field.type === 'time'
+                ? 'Please select a time for'
+                : 'Please fill in';
+            issues.push({
+              key: `unit::${item.key}::field::${field.id}`,
+              label: `${unitTag}${field.label}`,
+              message: `${actionVerb} ${field.label}.`,
+              elementId: `field-unit-${item.key}-${field.id}`,
+              unitIdx: i,
+            });
           }
         }
       }
     }
 
+    if (!DISABLE_TURNSTILE && !turnstileToken) {
+      issues.push({
+        key: 'turnstile',
+        label: 'Security Verification',
+        message: 'Please complete the security verification check below.',
+        elementId: 'field-turnstile',
+      });
+    }
+
+    if (issues.length > 0) {
+      const nextErrMap: Record<string, string> = {};
+      for (const iss of issues) {
+        nextErrMap[iss.key] = iss.message;
+      }
+      setFieldErrors(nextErrMap);
+      setValidationIssues(issues);
+      setError(null);
+      focusValidationIssue(issues[0]);
+      return;
+    }
+
     // All validations passed — open the clean text-only Pre-Submit Review Modal
+    setFieldErrors({});
+    setValidationIssues([]);
     setError(null);
     setShowReviewModal(true);
   };
@@ -607,9 +725,14 @@ export const PublicHome: React.FC = () => {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-8">
+            <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-8">
               {/* SECTION 1: TARGET SERVICE UNITS (MULTI-SELECT) */}
-              <div className="space-y-4">
+              <div
+                id="section-target-units"
+                className={`space-y-4 rounded-2xl transition-all ${
+                  fieldErrors.units ? 'p-4 -mx-4 bg-rose-50/40 ring-2 ring-rose-400/50' : ''
+                }`}
+              >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
                   <div className="flex items-center gap-3">
                     <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs shrink-0">
@@ -747,6 +870,12 @@ export const PublicHome: React.FC = () => {
                     );
                   })}
                 </div>
+                {fieldErrors.units && (
+                  <p className="text-xs font-semibold text-rose-600 flex items-center gap-1.5 pt-1">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{fieldErrors.units}</span>
+                  </p>
+                )}
               </div>
 
               {/* SECTION 2: APPLICANT DETAILS */}
@@ -804,25 +933,37 @@ export const PublicHome: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                  <div className="form-control">
+                  <div id="field-client-name" className="form-control">
                     <label className="label pt-0 pb-1.5">
-                      <span className="label-text font-bold text-slate-700 text-xs uppercase tracking-wider">
+                      <span className={`label-text font-bold text-xs uppercase tracking-wider ${fieldErrors.clientName ? 'text-rose-600' : 'text-slate-700'}`}>
                         Full Name <span className="text-rose-500">*</span>
                       </span>
                     </label>
                     <input
                       type="text"
-                      required
                       placeholder="e.g. Client Name / Organization"
                       value={clientName}
-                      onChange={(e) => setClientName(e.target.value)}
-                      className="input input-bordered w-full h-12 bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 transition-all rounded-xl text-sm font-medium text-slate-800"
+                      onChange={(e) => {
+                        setClientName(e.target.value);
+                        if (e.target.value.trim()) clearFieldError('clientName');
+                      }}
+                      className={`input input-bordered w-full h-12 transition-all rounded-xl text-sm font-medium text-slate-800 focus:outline-none ${
+                        fieldErrors.clientName
+                          ? 'bg-rose-50/30 border-rose-400 ring-4 ring-rose-500/10 focus:border-rose-500 focus:ring-rose-500/15'
+                          : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15'
+                      }`}
                     />
+                    {fieldErrors.clientName && (
+                      <p className="mt-1.5 text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{fieldErrors.clientName}</span>
+                      </p>
+                    )}
                   </div>
 
-                  <div className="form-control">
+                  <div id="field-client-email" className="form-control">
                     <label className="label pt-0 pb-1.5 flex items-center justify-between">
-                      <span className="label-text font-bold text-slate-700 text-xs uppercase tracking-wider">
+                      <span className={`label-text font-bold text-xs uppercase tracking-wider ${fieldErrors.clientEmail ? 'text-rose-600' : 'text-slate-700'}`}>
                         Email Address <span className="text-rose-500">*</span>
                       </span>
                       {restrictMimosEmailOnly && (
@@ -833,33 +974,55 @@ export const PublicHome: React.FC = () => {
                     </label>
                     <input
                       type="email"
-                      required
                       placeholder={restrictMimosEmailOnly ? 'e.g. name@mimos.my' : 'e.g. client@organization.com'}
                       value={clientEmail}
-                      onChange={(e) => setClientEmail(e.target.value)}
-                      className={`input input-bordered w-full h-12 bg-slate-50 focus:bg-white transition-all rounded-xl text-sm font-medium text-slate-800 ${
-                        restrictMimosEmailOnly && clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim())
-                          ? 'border-rose-400 focus:border-rose-500'
-                          : 'border-slate-200 focus:border-blue-600'
+                      onChange={(e) => {
+                        setClientEmail(e.target.value);
+                        if (e.target.value.trim()) clearFieldError('clientEmail');
+                      }}
+                      className={`input input-bordered w-full h-12 transition-all rounded-xl text-sm font-medium text-slate-800 focus:outline-none ${
+                        fieldErrors.clientEmail || (restrictMimosEmailOnly && clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim()))
+                          ? 'bg-rose-50/30 border-rose-400 ring-4 ring-rose-500/10 focus:border-rose-500 focus:ring-rose-500/15'
+                          : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15'
                       }`}
                     />
-                    {restrictMimosEmailOnly && clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim()) && (
-                      <span className="text-[11px] font-semibold text-rose-600 mt-1">
-                        Please use your official @mimos.my email address.
-                      </span>
-                    )}
+                    {fieldErrors.clientEmail ? (
+                      <p className="mt-1.5 text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{fieldErrors.clientEmail}</span>
+                      </p>
+                    ) : restrictMimosEmailOnly && clientEmail.trim() && !/^[^\s@]+@mimos\.my$/i.test(clientEmail.trim()) ? (
+                      <p className="mt-1.5 text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Please use your official @mimos.my email address.</span>
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
                 {/* Organization Hierarchy Selector (Company, Sector, Division, Department) */}
-                <div className="pt-2">
+                <div
+                  id="field-org-selector"
+                  className={`pt-2 rounded-2xl transition-all ${
+                    fieldErrors.org ? 'p-4 -mx-4 bg-rose-50/40 ring-2 ring-rose-400/50' : ''
+                  }`}
+                >
                   <OrgSelector
                     value={orgSelection}
-                    onChange={setOrgSelection}
+                    onChange={(nextOrg) => {
+                      setOrgSelection(nextOrg);
+                      if (nextOrg.company && nextOrg.department) clearFieldError('org');
+                    }}
                     required={true}
                     title="Applicant Organization & Department"
                     helperText="Specify your official company, sector, division, and department for administrative routing"
                   />
+                  {fieldErrors.org && (
+                    <p className="mt-2 text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{fieldErrors.org}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -880,25 +1043,37 @@ export const PublicHome: React.FC = () => {
 
                 {/* Paired Master Title (2 cols) & Dateline (1 col) */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  <div className="form-control md:col-span-2">
+                  <div id="field-master-title" className="form-control md:col-span-2">
                     <label className="label pt-0 pb-1.5">
-                      <span className="label-text font-bold text-slate-700 text-xs uppercase tracking-wider">
+                      <span className={`label-text font-bold text-xs uppercase tracking-wider ${fieldErrors.title ? 'text-rose-600' : 'text-slate-700'}`}>
                         Master Job Title <span className="text-rose-500">*</span>
                       </span>
                     </label>
                     <input
                       type="text"
-                      required
                       placeholder="e.g. Annual Summit 2026 & Corporate Campaign Launch"
                       value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      className="input input-bordered w-full h-12 bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 transition-all rounded-xl text-sm font-medium text-slate-800"
+                      onChange={(e) => {
+                        setTitle(e.target.value);
+                        if (e.target.value.trim()) clearFieldError('title');
+                      }}
+                      className={`input input-bordered w-full h-12 transition-all rounded-xl text-sm font-medium text-slate-800 focus:outline-none ${
+                        fieldErrors.title
+                          ? 'bg-rose-50/30 border-rose-400 ring-4 ring-rose-500/10 focus:border-rose-500 focus:ring-rose-500/15'
+                          : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15'
+                      }`}
                     />
+                    {fieldErrors.title && (
+                      <p className="mt-1.5 text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{fieldErrors.title}</span>
+                      </p>
+                    )}
                   </div>
 
-                  <div className="form-control md:col-span-1">
+                  <div id="field-target-deadline" className="form-control md:col-span-1">
                     <label className="label pt-0 pb-1.5">
-                      <span className="label-text font-bold text-slate-700 text-xs uppercase tracking-wider flex items-center justify-between w-full">
+                      <span className={`label-text font-bold text-xs uppercase tracking-wider flex items-center justify-between w-full ${fieldErrors.deadline ? 'text-rose-600' : 'text-slate-700'}`}>
                         <span>Target Deadline <span className="text-rose-500">*</span></span>
                         <span className="text-[10px] font-normal text-slate-400 lowercase">yyyy-mm-dd</span>
                       </span>
@@ -906,14 +1081,26 @@ export const PublicHome: React.FC = () => {
                     <div className="relative">
                       <input
                         type="date"
-                        required
                         min={new Date().toISOString().split('T')[0]}
                         value={deadline}
-                        onChange={(e) => setDeadline(e.target.value)}
-                        className="input input-bordered w-full h-12 bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 transition-all rounded-xl text-sm font-semibold text-slate-800 pl-11"
+                        onChange={(e) => {
+                          setDeadline(e.target.value);
+                          if (e.target.value) clearFieldError('deadline');
+                        }}
+                        className={`input input-bordered w-full h-12 transition-all rounded-xl text-sm font-semibold text-slate-800 pl-11 focus:outline-none ${
+                          fieldErrors.deadline
+                            ? 'bg-rose-50/30 border-rose-400 ring-4 ring-rose-500/10 focus:border-rose-500 focus:ring-rose-500/15'
+                            : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15'
+                        }`}
                       />
-                      <Calendar className="w-5 h-5 absolute left-3.5 top-3.5 text-slate-400 pointer-events-none" />
+                      <Calendar className={`w-5 h-5 absolute left-3.5 top-3.5 pointer-events-none ${fieldErrors.deadline ? 'text-rose-400' : 'text-slate-400'}`} />
                     </div>
+                    {fieldErrors.deadline && (
+                      <p className="mt-1.5 text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{fieldErrors.deadline}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -948,7 +1135,7 @@ export const PublicHome: React.FC = () => {
                     placeholder="Provide overarching event context, background objectives, or reference links for all collaborating units..."
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="textarea textarea-bordered w-full bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 transition-all rounded-2xl text-sm font-medium text-slate-800 p-3.5"
+                    className="textarea textarea-bordered w-full bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15 transition-all rounded-2xl text-sm font-medium text-slate-800 p-3.5"
                   ></textarea>
                 </div>
               </div>
@@ -1075,6 +1262,7 @@ export const PublicHome: React.FC = () => {
                             {selectedItems.map((sItem, sIdx) => {
                               const isCompleted = isUnitComplete(sItem);
                               const isActive = sIdx === activeUnitIndex;
+                              const hasUnitErrors = validationIssues.some((iss) => iss.unitIdx === sIdx);
 
                               return (
                                 <React.Fragment key={sItem.key}>
@@ -1085,14 +1273,18 @@ export const PublicHome: React.FC = () => {
                                   >
                                     <div
                                       className={`w-9 h-9 rounded-full flex items-center justify-center font-extrabold text-xs transition-all duration-200 ${
-                                        isCompleted
+                                        hasUnitErrors
+                                          ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 ring-4 ring-rose-100'
+                                          : isCompleted
                                           ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/25 group-hover:bg-emerald-600'
                                           : isActive
                                           ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/30 ring-4 ring-blue-100 group-hover:bg-blue-700'
                                           : 'bg-white border-2 border-slate-200 text-slate-400 group-hover:border-slate-300 group-hover:text-slate-600'
                                       }`}
                                     >
-                                      {isCompleted ? (
+                                      {hasUnitErrors ? (
+                                        <span className="font-black text-sm">!</span>
+                                      ) : isCompleted ? (
                                         <Check className="w-5 h-5 stroke-[2.5]" />
                                       ) : (
                                         <span>{sIdx + 1}</span>
@@ -1100,7 +1292,9 @@ export const PublicHome: React.FC = () => {
                                     </div>
                                     <span
                                       className={`text-[10px] md:text-[11px] font-bold mt-1.5 px-1 truncate w-full transition-colors ${
-                                        isActive
+                                        hasUnitErrors
+                                          ? 'text-rose-600 font-extrabold'
+                                          : isActive
                                           ? 'text-blue-700 font-extrabold'
                                           : isCompleted
                                           ? 'text-emerald-700'
@@ -1111,7 +1305,9 @@ export const PublicHome: React.FC = () => {
                                       {sItem.display_label}
                                     </span>
                                     <span className="text-[9px] font-semibold mt-0.5">
-                                      {isCompleted ? (
+                                      {hasUnitErrors ? (
+                                        <span className="text-rose-600 font-bold">Needs info</span>
+                                      ) : isCompleted ? (
                                         <span className="text-emerald-600">✓ Ready</span>
                                       ) : isActive ? (
                                         <span className="text-blue-600 font-bold uppercase tracking-wider">Active</span>
@@ -1181,31 +1377,45 @@ export const PublicHome: React.FC = () => {
                           </div>
 
                           {/* Specific Scope / Deliverables textarea */}
-                          <div className="form-control mb-4">
-                            <label className="label pt-0 pb-1.5">
-                              <span className="label-text font-bold text-slate-700 text-xs uppercase tracking-wider">
-                                Scope of Work / Deliverables for {item.display_label} <span className="text-rose-500">*</span>
-                              </span>
-                            </label>
-                            <textarea
-                              required
-                              rows={3}
-                              placeholder={
-                                item.name.toLowerCase().includes('photo')
-                                  ? 'e.g. VIP arrival coverage, stage opening ceremony, group photography with delegates...'
-                                  : item.name.toLowerCase().includes('graphic')
-                                  ? 'e.g. 1x Stage Backdrop (20x10ft), 2x Bunting (6x2ft), 3x Digital Poster for Instagram...'
-                                  : item.name.toLowerCase().includes('socmed')
-                                  ? 'e.g. 3x teaser reels, event highlights story, 1x LinkedIn post...'
-                                  : item.name.toLowerCase().includes('writer')
-                                  ? 'e.g. Press release in BM & BI, speech text for Director...'
-                                  : `Provide specific instructions, deliverables, dimensions, or references for ${item.display_label}...`
-                              }
-                              value={unitScopes[item.key]?.description || ''}
-                              onChange={(e) => handleUnitDescriptionChange(item.key, e.target.value)}
-                              className="textarea textarea-bordered w-full bg-white border-slate-200 focus:bg-white focus:border-blue-600 transition-all rounded-xl text-xs font-medium text-slate-800 p-3"
-                            ></textarea>
-                          </div>
+                          {(() => {
+                            const scopeErr = fieldErrors[`unit::${item.key}::scope`];
+                            return (
+                              <div id={`field-unit-scope-${item.key}`} className="form-control mb-4">
+                                <label className="label pt-0 pb-1.5">
+                                  <span className={`label-text font-bold text-xs uppercase tracking-wider ${scopeErr ? 'text-rose-600' : 'text-slate-700'}`}>
+                                    Scope of Work / Deliverables for {item.display_label} <span className="text-rose-500">*</span>
+                                  </span>
+                                </label>
+                                <textarea
+                                  rows={3}
+                                  placeholder={
+                                    item.name.toLowerCase().includes('photo')
+                                      ? 'e.g. VIP arrival coverage, stage opening ceremony, group photography with delegates...'
+                                      : item.name.toLowerCase().includes('graphic')
+                                      ? 'e.g. 1x Stage Backdrop (20x10ft), 2x Bunting (6x2ft), 3x Digital Poster for Instagram...'
+                                      : item.name.toLowerCase().includes('socmed')
+                                      ? 'e.g. 3x teaser reels, event highlights story, 1x LinkedIn post...'
+                                      : item.name.toLowerCase().includes('writer')
+                                      ? 'e.g. Press release in BM & BI, speech text for Director...'
+                                      : `Provide specific instructions, deliverables, dimensions, or references for ${item.display_label}...`
+                                  }
+                                  value={unitScopes[item.key]?.description || ''}
+                                  onChange={(e) => handleUnitDescriptionChange(item.key, e.target.value)}
+                                  className={`textarea textarea-bordered w-full transition-all rounded-xl text-xs font-medium text-slate-800 p-3 focus:outline-none ${
+                                    scopeErr
+                                      ? 'bg-rose-50/30 border-rose-400 ring-4 ring-rose-500/10 focus:border-rose-500 focus:ring-rose-500/15'
+                                      : 'bg-white border-slate-200 focus:bg-white focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15'
+                                  }`}
+                                ></textarea>
+                                {scopeErr && (
+                                  <p className="mt-1.5 text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{scopeErr}</span>
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
 
                           {/* Dynamic Schema Fields (if any) */}
                           {publicFields.length > 0 && (
@@ -1243,20 +1453,35 @@ export const PublicHome: React.FC = () => {
                                     );
                                   }
 
+                                  const fieldErrKey = `unit::${item.key}::field::${field.id}`;
+                                  const fieldErr = fieldErrors[fieldErrKey];
+                                  const dynInputBase = `input input-bordered input-sm rounded-xl w-full h-11 text-xs font-medium transition-all focus:outline-none ${
+                                    fieldErr
+                                      ? 'bg-rose-50/30 border-rose-400 ring-4 ring-rose-500/10 focus:border-rose-500 focus:ring-rose-500/15'
+                                      : 'bg-white border-slate-200 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15'
+                                  }`;
+
                                   return (
-                                    <div key={field.id} className={`form-control ${isWide ? 'md:col-span-2' : ''}`}>
+                                    <div
+                                      key={field.id}
+                                      id={`field-unit-${item.key}-${field.id}`}
+                                      className={`form-control ${isWide ? 'md:col-span-2' : ''}`}
+                                    >
                                       <label className="label pt-0 pb-1">
-                                        <span className="label-text font-bold text-slate-700 text-xs">
+                                        <span className={`label-text font-bold text-xs ${fieldErr ? 'text-rose-600' : 'text-slate-700'}`}>
                                           {field.label} {field.required && <span className="text-rose-500">*</span>}
                                         </span>
                                       </label>
 
                                       {field.type === 'select' && (
                                         <select
-                                          required={field.required}
                                           value={unitScopes[item.key]?.fields?.[field.id] || ''}
                                           onChange={(e) => handleUnitFieldChange(item.key, field.id, e.target.value)}
-                                          className="select select-bordered select-sm bg-white border-slate-200 rounded-xl w-full h-11 text-xs font-medium"
+                                          className={`select select-bordered select-sm rounded-xl w-full h-11 text-xs font-medium transition-all focus:outline-none ${
+                                            fieldErr
+                                              ? 'bg-rose-50/30 border-rose-400 ring-4 ring-rose-500/10 focus:border-rose-500 focus:ring-rose-500/15'
+                                              : 'bg-white border-slate-200 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15'
+                                          }`}
                                         >
                                           <option value="">-- {field.placeholder || `Select ${field.label}`} --</option>
                                           {optionsList.map((opt: string) => (
@@ -1266,7 +1491,7 @@ export const PublicHome: React.FC = () => {
                                       )}
 
                                       {field.type === 'radio' && (
-                                        <div className="flex flex-wrap gap-2.5 pt-1">
+                                        <div className={`flex flex-wrap gap-2.5 pt-1 ${fieldErr ? 'p-2.5 -mx-1 rounded-xl bg-rose-50/40 ring-2 ring-rose-400/50' : ''}`}>
                                           {optionsList.map((opt: string, i: number) => {
                                             const isSelected = (unitScopes[item.key]?.fields?.[field.id] || '') === opt;
                                             return (
@@ -1294,7 +1519,7 @@ export const PublicHome: React.FC = () => {
                                       )}
 
                                       {field.type === 'checkbox' && (
-                                        <div className="flex flex-wrap gap-2.5 pt-1">
+                                        <div className={`flex flex-wrap gap-2.5 pt-1 ${fieldErr ? 'p-2.5 -mx-1 rounded-xl bg-rose-50/40 ring-2 ring-rose-400/50' : ''}`}>
                                           {optionsList.map((opt: string, i: number) => {
                                             const currentVal = unitScopes[item.key]?.fields?.[field.id];
                                             const currentArr: string[] = Array.isArray(currentVal)
@@ -1333,52 +1558,51 @@ export const PublicHome: React.FC = () => {
                                       {field.type === 'text' && (
                                         <input
                                           type="text"
-                                          required={field.required}
                                           placeholder={field.placeholder || `Enter ${field.label}...`}
                                           value={unitScopes[item.key]?.fields?.[field.id] || ''}
                                           onChange={(e) => handleUnitFieldChange(item.key, field.id, e.target.value)}
-                                          className="input input-bordered input-sm bg-white border-slate-200 rounded-xl w-full h-11 text-xs font-medium"
+                                          className={dynInputBase}
                                         />
                                       )}
 
                                       {field.type === 'textarea' && (
                                         <textarea
-                                          required={field.required}
                                           placeholder={field.placeholder || `Enter ${field.label}...`}
                                           value={unitScopes[item.key]?.fields?.[field.id] || ''}
                                           onChange={(e) => handleUnitFieldChange(item.key, field.id, e.target.value)}
-                                          className="textarea textarea-bordered bg-white border-slate-200 rounded-xl w-full h-20 text-xs font-medium p-3"
+                                          className={`textarea textarea-bordered rounded-xl w-full h-20 text-xs font-medium p-3 transition-all focus:outline-none ${
+                                            fieldErr
+                                              ? 'bg-rose-50/30 border-rose-400 ring-4 ring-rose-500/10 focus:border-rose-500 focus:ring-rose-500/15'
+                                              : 'bg-white border-slate-200 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15'
+                                          }`}
                                         ></textarea>
                                       )}
 
                                       {field.type === 'date' && (
                                         <input
                                           type="date"
-                                          required={field.required}
                                           value={unitScopes[item.key]?.fields?.[field.id] || ''}
                                           onChange={(e) => handleUnitFieldChange(item.key, field.id, e.target.value)}
-                                          className="input input-bordered input-sm bg-white border-slate-200 rounded-xl w-full h-11 text-xs font-medium"
+                                          className={dynInputBase}
                                         />
                                       )}
 
                                       {field.type === 'time' && (
                                         <input
                                           type="time"
-                                          required={field.required}
                                           value={unitScopes[item.key]?.fields?.[field.id] || ''}
                                           onChange={(e) => handleUnitFieldChange(item.key, field.id, e.target.value)}
-                                          className="input input-bordered input-sm bg-white border-slate-200 rounded-xl w-full h-11 text-xs font-medium"
+                                          className={dynInputBase}
                                         />
                                       )}
 
                                       {field.type === 'number' && (
                                         <input
                                           type="number"
-                                          required={field.required}
                                           placeholder={field.placeholder || '0'}
                                           value={unitScopes[item.key]?.fields?.[field.id] || ''}
                                           onChange={(e) => handleUnitFieldChange(item.key, field.id, e.target.value)}
-                                          className="input input-bordered input-sm bg-white border-slate-200 rounded-xl w-full h-11 text-xs font-medium"
+                                          className={dynInputBase}
                                         />
                                       )}
 
@@ -1738,12 +1962,18 @@ export const PublicHome: React.FC = () => {
                                       {!['select', 'radio', 'checkbox', 'text', 'textarea', 'date', 'time', 'number', 'file'].includes(field.type) && (
                                         <input
                                           type="text"
-                                          required={field.required}
                                           placeholder={field.placeholder || `Enter ${field.label}...`}
                                           value={unitScopes[item.key]?.fields?.[field.id] || ''}
                                           onChange={(e) => handleUnitFieldChange(item.key, field.id, e.target.value)}
-                                          className="input input-bordered input-sm bg-white border-slate-200 rounded-xl w-full h-11 text-xs font-medium"
+                                          className={dynInputBase}
                                         />
+                                      )}
+
+                                      {fieldErr && (
+                                        <p className="mt-1.5 text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                          <span>{fieldErr}</span>
+                                        </p>
                                       )}
                                     </div>
                                   );
@@ -1794,21 +2024,57 @@ export const PublicHome: React.FC = () => {
 
               {/* Turnstile verification */}
               {!DISABLE_TURNSTILE && (
-                <div className="pt-2 flex justify-center">
-                  <Turnstile 
-                    siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAD8gBivlSDINW9Ne'} 
-                    onSuccess={(tok) => {
-                      setTurnstileToken(tok);
-                      setError(null);
-                    }}
-                    onError={() => {
-                      setTurnstileToken('demo_turnstile_pass_token');
-                      setError(null);
-                    }}
-                    onExpire={() => {
-                      setTurnstileToken('');
-                    }}
-                  />
+                <div id="field-turnstile" className="pt-2 flex flex-col items-center gap-2">
+                  <div className={`rounded-2xl p-1.5 transition-all ${fieldErrors.turnstile ? 'bg-rose-50 ring-2 ring-rose-400/60' : ''}`}>
+                    <Turnstile 
+                      siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAD8gBivlSDINW9Ne'} 
+                      onSuccess={(tok) => {
+                        setTurnstileToken(tok);
+                        clearFieldError('turnstile');
+                        setError(null);
+                      }}
+                      onError={() => {
+                        setTurnstileToken('demo_turnstile_pass_token');
+                        clearFieldError('turnstile');
+                        setError(null);
+                      }}
+                      onExpire={() => {
+                        setTurnstileToken('');
+                      }}
+                    />
+                  </div>
+                  {fieldErrors.turnstile && (
+                    <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{fieldErrors.turnstile}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Professional Validation Summary Bar (clickable chips jump directly to missing fields) */}
+              {validationIssues.length > 0 && (
+                <div className="p-4 rounded-2xl bg-rose-50/90 border border-rose-200 shadow-xs space-y-2.5 animate-in fade-in duration-200">
+                  <div className="flex items-center gap-2 text-rose-700">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span className="text-xs font-extrabold uppercase tracking-wider">
+                      {validationIssues.length} required {validationIssues.length === 1 ? 'field needs' : 'fields need'} your attention
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {validationIssues.map((iss) => (
+                      <button
+                        key={iss.key}
+                        type="button"
+                        onClick={() => focusValidationIssue(iss)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100/70 text-rose-700 border border-rose-200 text-[11px] font-bold transition-colors cursor-pointer shadow-2xs"
+                        title={iss.message}
+                      >
+                        <span>{iss.label}</span>
+                        <ArrowRight className="w-3 h-3 opacity-60" />
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
