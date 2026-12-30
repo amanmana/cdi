@@ -1143,7 +1143,7 @@ export const PublicHome: React.FC = () => {
                     {(() => {
                       const item = selectedItems[activeUnitIndex] || selectedItems[0];
                       if (!item) return null;
-                      const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal' && f.type !== 'divider');
+                      const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal');
                       const isCustom = item.type === 'custom_service';
 
                       return (
