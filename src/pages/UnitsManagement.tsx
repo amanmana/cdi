@@ -819,7 +819,37 @@ export const UnitsManagement: React.FC = () => {
   // ==========================================
   // FORM BUILDER HANDLERS
   // ==========================================
+  const normalizedSavedSchema = (selectedUnit?.form_schema || []).map((f: any) => ({
+    ...f,
+    scope: getFieldScope(f),
+  }));
+  const hasUnsavedChanges =
+    Boolean(selectedUnit) &&
+    JSON.stringify(schemaFields) !== JSON.stringify(normalizedSavedSchema);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  const handleDiscardSchemaChanges = () => {
+    if (!selectedUnit) return;
+    setSchemaFields(normalizedSavedSchema);
+    resetFieldForm();
+  };
+
   const handleOpenBuilder = (unit: any) => {
+    if (hasUnsavedChanges && selectedUnit && selectedUnit.id !== unit.id) {
+      const ok = window.confirm(
+        `You have unsaved form changes for "${selectedUnit.name}". Discard unsaved changes and switch to "${unit.name}"?`
+      );
+      if (!ok) return;
+    }
     setSelectedUnit(unit);
     const normalized = (unit.form_schema || []).map((f: any) => ({
       ...f,
@@ -2066,23 +2096,45 @@ export const UnitsManagement: React.FC = () => {
                     </p>
                   </div>
 
-                  <button
-                    onClick={handleSaveSchema}
-                    disabled={isSavingSchema}
-                    className="btn bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl px-6 h-11 border-none shadow-md shadow-blue-500/25 shrink-0 flex items-center gap-2"
-                  >
-                    {isSavingSchema ? (
-                      <>
-                        <span className="loading loading-spinner loading-xs" />
-                        <span>Saving...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Check className="w-4 h-4 stroke-[2.5]" />
-                        <span>Save Form Schema</span>
-                      </>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {hasUnsavedChanges && (
+                      <button
+                        type="button"
+                        onClick={handleDiscardSchemaChanges}
+                        disabled={isSavingSchema}
+                        className="btn btn-ghost text-slate-500 hover:text-rose-600 hover:bg-rose-50 font-bold text-xs rounded-xl h-11 px-4"
+                      >
+                        Discard
+                      </button>
                     )}
-                  </button>
+                    <button
+                      onClick={handleSaveSchema}
+                      disabled={isSavingSchema || !hasUnsavedChanges}
+                      className={`btn font-extrabold text-xs rounded-xl px-6 h-11 border shrink-0 flex items-center gap-2 transition-all ${
+                        hasUnsavedChanges
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-lg shadow-emerald-500/30 ring-2 ring-emerald-500/20'
+                          : 'bg-slate-100 text-slate-400 border-slate-200 shadow-none disabled:bg-slate-100 disabled:text-slate-400'
+                      }`}
+                    >
+                      {isSavingSchema ? (
+                        <>
+                          <span className="loading loading-spinner loading-xs" />
+                          <span>Saving...</span>
+                        </>
+                      ) : hasUnsavedChanges ? (
+                        <>
+                          <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse" />
+                          <Check className="w-4 h-4 stroke-[2.5]" />
+                          <span>Save &amp; Publish Form</span>
+                        </>
+                      ) : (
+                        <>
+                          <Check className="w-4 h-4 stroke-[2.5]" />
+                          <span>All Changes Saved</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 {/* PRIMARY TABS: PUBLIC INTAKE vs INTERNAL STAFF TASK */}
@@ -2401,8 +2453,14 @@ export const UnitsManagement: React.FC = () => {
                         <button
                           type="button"
                           onClick={handleAddField}
-                          className={`btn text-white font-bold text-xs rounded-xl px-6 h-10 border-none shadow-sm ${
-                            builderTab === 'public' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-purple-600 hover:bg-purple-700'
+                          className={`btn font-bold text-xs rounded-xl px-6 h-10 transition-all ${
+                            editingFieldIndex !== null
+                              ? builderTab === 'public'
+                                ? 'bg-blue-600 hover:bg-blue-700 text-white border-none shadow-sm'
+                                : 'bg-purple-600 hover:bg-purple-700 text-white border-none shadow-sm'
+                              : builderTab === 'public'
+                              ? 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 shadow-none'
+                              : 'bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-300 shadow-none'
                           }`}
                         >
                           {editingFieldIndex !== null
@@ -2891,6 +2949,53 @@ export const UnitsManagement: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Floating Sticky Bottom Save Bar when unsaved changes exist */}
+          {hasUnsavedChanges && (
+            <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-2xl animate-in fade-in slide-in-from-bottom-4 duration-200">
+              <div className="bg-slate-900/95 backdrop-blur-md text-white px-5 py-3.5 rounded-2xl shadow-2xl shadow-slate-900/40 border border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-white tracking-wide">
+                      Unsaved Form Changes
+                    </div>
+                    <div className="text-[11px] text-slate-300 font-medium truncate">
+                      Click <span className="text-emerald-400 font-bold">Save &amp; Publish Form</span> to publish updates to <span className="font-bold text-white">{selectedUnit?.name}</span>.
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleDiscardSchemaChanges}
+                    disabled={isSavingSchema}
+                    className="btn btn-ghost btn-sm text-slate-300 hover:text-white hover:bg-slate-800 font-bold text-xs rounded-xl px-3"
+                  >
+                    Discard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveSchema}
+                    disabled={isSavingSchema}
+                    className="btn btn-sm bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs rounded-xl px-5 border-none shadow-md shadow-emerald-500/30 flex items-center gap-1.5"
+                  >
+                    {isSavingSchema ? (
+                      <>
+                        <span className="loading loading-spinner loading-xs" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                        <span>Save &amp; Publish Form</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
