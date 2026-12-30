@@ -49,6 +49,11 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
       cardHover: 'hover:border-violet-400 hover:shadow-lg hover:shadow-violet-500/10',
       checkBg: 'bg-violet-600 text-white border-violet-600',
       badgeText: 'text-violet-700 bg-violet-100/80 border-violet-200',
+      formBox: 'bg-gradient-to-b from-violet-50/45 via-white to-white border-2 border-violet-400/80 ring-4 ring-violet-500/10 shadow-md shadow-violet-500/5',
+      formHeaderBorder: 'border-violet-200/70',
+      dotBg: 'bg-violet-600',
+      accentText: 'text-violet-600',
+      stepActiveCircle: 'bg-violet-600 text-white shadow-lg shadow-violet-500/30 ring-4 ring-violet-100',
     };
   }
   if (hay.includes('video') || hay.includes('film')) {
@@ -61,6 +66,11 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
       cardHover: 'hover:border-fuchsia-400 hover:shadow-lg hover:shadow-fuchsia-500/10',
       checkBg: 'bg-fuchsia-600 text-white border-fuchsia-600',
       badgeText: 'text-fuchsia-700 bg-fuchsia-100/80 border-fuchsia-200',
+      formBox: 'bg-gradient-to-b from-fuchsia-50/45 via-white to-white border-2 border-fuchsia-400/80 ring-4 ring-fuchsia-500/10 shadow-md shadow-fuchsia-500/5',
+      formHeaderBorder: 'border-fuchsia-200/70',
+      dotBg: 'bg-fuchsia-600',
+      accentText: 'text-fuchsia-600',
+      stepActiveCircle: 'bg-fuchsia-600 text-white shadow-lg shadow-fuchsia-500/30 ring-4 ring-fuchsia-100',
     };
   }
   if (hay.includes('web')) {
@@ -73,6 +83,11 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
       cardHover: 'hover:border-blue-400 hover:shadow-lg hover:shadow-blue-500/10',
       checkBg: 'bg-blue-600 text-white border-blue-600',
       badgeText: 'text-blue-700 bg-blue-100/80 border-blue-200',
+      formBox: 'bg-gradient-to-b from-blue-50/45 via-white to-white border-2 border-blue-400/80 ring-4 ring-blue-500/10 shadow-md shadow-blue-500/5',
+      formHeaderBorder: 'border-blue-200/70',
+      dotBg: 'bg-blue-600',
+      accentText: 'text-blue-600',
+      stepActiveCircle: 'bg-blue-600 text-white shadow-lg shadow-blue-500/30 ring-4 ring-blue-100',
     };
   }
   if (hay.includes('rapid') || hay.includes('proto')) {
@@ -85,6 +100,11 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
       cardHover: 'hover:border-cyan-400 hover:shadow-lg hover:shadow-cyan-500/10',
       checkBg: 'bg-cyan-600 text-white border-cyan-600',
       badgeText: 'text-cyan-700 bg-cyan-100/80 border-cyan-200',
+      formBox: 'bg-gradient-to-b from-cyan-50/45 via-white to-white border-2 border-cyan-400/80 ring-4 ring-cyan-500/10 shadow-md shadow-cyan-500/5',
+      formHeaderBorder: 'border-cyan-200/70',
+      dotBg: 'bg-cyan-600',
+      accentText: 'text-cyan-600',
+      stepActiveCircle: 'bg-cyan-600 text-white shadow-lg shadow-cyan-500/30 ring-4 ring-cyan-100',
     };
   }
   if (hay.includes('3d') || hay.includes('model')) {
@@ -97,6 +117,11 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
       cardHover: 'hover:border-sky-400 hover:shadow-lg hover:shadow-sky-500/10',
       checkBg: 'bg-sky-600 text-white border-sky-600',
       badgeText: 'text-sky-700 bg-sky-100/80 border-sky-200',
+      formBox: 'bg-gradient-to-b from-sky-50/45 via-white to-white border-2 border-sky-400/80 ring-4 ring-sky-500/10 shadow-md shadow-sky-500/5',
+      formHeaderBorder: 'border-sky-200/70',
+      dotBg: 'bg-sky-600',
+      accentText: 'text-sky-600',
+      stepActiveCircle: 'bg-sky-600 text-white shadow-lg shadow-sky-500/30 ring-4 ring-sky-100',
     };
   }
   if (hay.includes('graphic') || hay.includes('digital design')) {
@@ -109,6 +134,11 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
       cardHover: 'hover:border-indigo-400 hover:shadow-lg hover:shadow-indigo-500/10',
       checkBg: 'bg-indigo-600 text-white border-indigo-600',
       badgeText: 'text-indigo-700 bg-indigo-100/80 border-indigo-200',
+      formBox: 'bg-gradient-to-b from-indigo-50/45 via-white to-white border-2 border-indigo-400/80 ring-4 ring-indigo-500/10 shadow-md shadow-indigo-500/5',
+      formHeaderBorder: 'border-indigo-200/70',
+      dotBg: 'bg-indigo-600',
+      accentText: 'text-indigo-600',
+      stepActiveCircle: 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/30 ring-4 ring-indigo-100',
     };
   }
   if (hay.includes('socmed') || hay.includes('social')) {
@@ -121,6 +151,11 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
       cardHover: 'hover:border-rose-400 hover:shadow-lg hover:shadow-rose-500/10',
       checkBg: 'bg-rose-600 text-white border-rose-600',
       badgeText: 'text-rose-700 bg-rose-100/80 border-rose-200',
+      formBox: 'bg-gradient-to-b from-rose-50/45 via-white to-white border-2 border-rose-400/80 ring-4 ring-rose-500/10 shadow-md shadow-rose-500/5',
+      formHeaderBorder: 'border-rose-200/70',
+      dotBg: 'bg-rose-600',
+      accentText: 'text-rose-600',
+      stepActiveCircle: 'bg-rose-600 text-white shadow-lg shadow-rose-500/30 ring-4 ring-rose-100',
     };
   }
   if (hay.includes('content') || hay.includes('pr') || hay.includes('writer') || hay.includes('media')) {
@@ -133,6 +168,11 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
       cardHover: 'hover:border-amber-400 hover:shadow-lg hover:shadow-amber-500/10',
       checkBg: 'bg-amber-500 text-white border-amber-500',
       badgeText: 'text-amber-700 bg-amber-100/80 border-amber-200',
+      formBox: 'bg-gradient-to-b from-amber-50/45 via-white to-white border-2 border-amber-400/80 ring-4 ring-amber-500/10 shadow-md shadow-amber-500/5',
+      formHeaderBorder: 'border-amber-200/70',
+      dotBg: 'bg-amber-500',
+      accentText: 'text-amber-600',
+      stepActiveCircle: 'bg-amber-500 text-white shadow-lg shadow-amber-500/30 ring-4 ring-amber-100',
     };
   }
   if (hay.includes('event')) {
@@ -145,6 +185,11 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
       cardHover: 'hover:border-emerald-400 hover:shadow-lg hover:shadow-emerald-500/10',
       checkBg: 'bg-emerald-600 text-white border-emerald-600',
       badgeText: 'text-emerald-700 bg-emerald-100/80 border-emerald-200',
+      formBox: 'bg-gradient-to-b from-emerald-50/45 via-white to-white border-2 border-emerald-400/80 ring-4 ring-emerald-500/10 shadow-md shadow-emerald-500/5',
+      formHeaderBorder: 'border-emerald-200/70',
+      dotBg: 'bg-emerald-600',
+      accentText: 'text-emerald-600',
+      stepActiveCircle: 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/30 ring-4 ring-emerald-100',
     };
   }
   return {
@@ -164,6 +209,15 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
     cardHover: isCustom ? 'hover:border-purple-400 hover:shadow-lg hover:shadow-purple-500/10' : 'hover:border-blue-400 hover:shadow-lg hover:shadow-blue-500/10',
     checkBg: isCustom ? 'bg-purple-600 text-white border-purple-600' : 'bg-blue-600 text-white border-blue-600',
     badgeText: isCustom ? 'text-purple-700 bg-purple-100/80 border-purple-200' : 'text-blue-700 bg-blue-100/80 border-blue-200',
+    formBox: isCustom
+      ? 'bg-gradient-to-b from-purple-50/45 via-white to-white border-2 border-purple-400/80 ring-4 ring-purple-500/10 shadow-md shadow-purple-500/5'
+      : 'bg-gradient-to-b from-blue-50/45 via-white to-white border-2 border-blue-400/80 ring-4 ring-blue-500/10 shadow-md shadow-blue-500/5',
+    formHeaderBorder: isCustom ? 'border-purple-200/70' : 'border-blue-200/70',
+    dotBg: isCustom ? 'bg-purple-600' : 'bg-blue-600',
+    accentText: isCustom ? 'text-purple-600' : 'text-blue-600',
+    stepActiveCircle: isCustom
+      ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/30 ring-4 ring-purple-100'
+      : 'bg-blue-600 text-white shadow-lg shadow-blue-500/30 ring-4 ring-blue-100',
   };
 }
 
@@ -1372,14 +1426,23 @@ export const PublicHome: React.FC = () => {
                     {selectedItems.length > 1 && (
                       <div className="bg-slate-50/90 rounded-2xl p-4 md:p-5 border border-slate-200/80 overflow-hidden shadow-2xs">
                         {/* Progress Header above Stepper */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5 pb-2.5 border-b border-slate-200/60">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-                            <span className="text-xs font-black text-slate-800 uppercase tracking-wider">
-                              Step {activeUnitIndex + 1} of {selectedItems.length}: <span className="text-blue-600">{selectedItems[activeUnitIndex]?.display_label}</span>
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-3">
+                        {(() => {
+                          const curItem = selectedItems[activeUnitIndex] || selectedItems[0];
+                          const curVisual = curItem
+                            ? getServiceVisual(curItem.name, curItem.display_label, curItem.type === 'custom_service')
+                            : null;
+                          return (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5 pb-2.5 border-b border-slate-200/60">
+                              <div className="flex items-center gap-2">
+                                <span className={`w-2 h-2 rounded-full animate-pulse ${curVisual?.dotBg || 'bg-blue-600'}`} />
+                                <span className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                                  Step {activeUnitIndex + 1} of {selectedItems.length}:{' '}
+                                  <span className={curVisual?.accentText || 'text-blue-600'}>
+                                    {curItem?.display_label}
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-3">
                             <div className="flex items-center gap-2">
                               <span className="text-[11px] font-bold text-slate-500">
                                 {selectedItems.filter(isUnitComplete).length} of {selectedItems.length} Units Ready
@@ -1421,8 +1484,10 @@ export const PublicHome: React.FC = () => {
                                 </button>
                               </div>
                             )}
-                          </div>
-                        </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         {/* Responsive Stepper Trail (Scrolls cleanly inside container without negative offset) */}
                         <div className="overflow-x-auto pb-3 pt-1 scrollbar-thin scrollbar-thumb-slate-300 w-full scroll-smooth">
@@ -1436,6 +1501,11 @@ export const PublicHome: React.FC = () => {
                               const isCompleted = isUnitComplete(sItem);
                               const isActive = sIdx === activeUnitIndex;
                               const hasUnitErrors = validationIssues.some((iss) => iss.unitIdx === sIdx);
+                              const stepVisual = getServiceVisual(
+                                sItem.name,
+                                sItem.display_label,
+                                sItem.type === 'custom_service'
+                              );
 
                               return (
                                 <React.Fragment key={sItem.key}>
@@ -1451,7 +1521,7 @@ export const PublicHome: React.FC = () => {
                                           : isCompleted
                                           ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/25 group-hover:bg-emerald-600'
                                           : isActive
-                                          ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/30 ring-4 ring-blue-100 group-hover:bg-blue-700'
+                                          ? stepVisual.stepActiveCircle
                                           : 'bg-white border-2 border-slate-200 text-slate-400 group-hover:border-slate-300 group-hover:text-slate-600'
                                       }`}
                                     >
@@ -1468,7 +1538,7 @@ export const PublicHome: React.FC = () => {
                                         hasUnitErrors
                                           ? 'text-rose-600 font-extrabold'
                                           : isActive
-                                          ? 'text-blue-700 font-extrabold'
+                                          ? `${stepVisual.accentText} font-extrabold`
                                           : isCompleted
                                           ? 'text-emerald-700'
                                           : 'text-slate-500 group-hover:text-slate-700'
@@ -1483,7 +1553,7 @@ export const PublicHome: React.FC = () => {
                                       ) : isCompleted ? (
                                         <span className="text-emerald-600">✓ Ready</span>
                                       ) : isActive ? (
-                                        <span className="text-blue-600 font-bold uppercase tracking-wider">Active</span>
+                                        <span className={`${stepVisual.accentText} font-bold uppercase tracking-wider`}>Active</span>
                                       ) : (
                                         <span className="text-slate-400">Pending</span>
                                       )}
@@ -1514,38 +1584,31 @@ export const PublicHome: React.FC = () => {
                       if (!item) return null;
                       const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal');
                       const isCustom = item.type === 'custom_service';
+                      const activeVisual = getServiceVisual(item.name, item.display_label, isCustom);
+                      const ActiveIcon = activeVisual.Icon;
 
                       return (
                         <div
                           key={item.key}
-                          className={`p-5 md:p-6 rounded-2xl border transition-all duration-200 ${
-                            isCustom
-                              ? 'bg-purple-50/30 border-purple-200/80 shadow-xs'
-                              : 'bg-slate-50/60 border-slate-200/90 shadow-xs'
-                          }`}
+                          className={`p-5 md:p-6 rounded-2xl transition-all duration-300 ${activeVisual.formBox}`}
                         >
-                          <div className="flex items-center justify-between border-b border-slate-200/70 pb-3 mb-4">
-                            <div className="flex items-center gap-2.5">
-                              <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs ${
-                                isCustom ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
-                              }`}>
-                                {activeUnitIndex + 1}
+                          <div className={`flex items-center justify-between border-b pb-3.5 mb-4 ${activeVisual.formHeaderBorder}`}>
+                            <div className="flex items-center gap-3">
+                              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${activeVisual.iconSelected}`}>
+                                <ActiveIcon className="w-4.5 h-4.5" />
                               </div>
                               <div>
-                                <h3 className="text-sm font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5">
-                                  {isCustom && <Camera className="w-3.5 h-3.5 text-purple-600" />}
+                                <h3 className="text-sm font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
                                   <span>{item.display_label}</span>
                                 </h3>
-                                <p className="text-[10px] font-semibold text-slate-400">
-                                  Fulfillment: <strong className="text-slate-600">{item.target_unit_name}</strong>
+                                <p className="text-[10px] font-semibold text-slate-500">
+                                  Fulfillment: <strong className="text-slate-700">{item.target_unit_name}</strong>
                                   {item.department_name ? ` • Department: ${item.department_name}` : ''}
                                 </p>
                               </div>
                             </div>
-                            <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-md ${
-                              isCustom ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
-                            }`}>
-                              {isCustom ? 'Custom Service' : 'Standard Unit'}
+                            <span className={`text-[9px] font-extrabold uppercase px-2.5 py-1 rounded-full border ${activeVisual.badgeText}`}>
+                              {isCustom ? 'Specialized Service' : 'Standard Unit'}
                             </span>
                           </div>
 
