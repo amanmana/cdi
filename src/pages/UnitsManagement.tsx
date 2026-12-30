@@ -165,6 +165,9 @@ export const UnitsManagement: React.FC = () => {
   const [editingFieldIndex, setEditingFieldIndex] = useState<number | null>(null);
   const [draggingFieldIdx, setDraggingFieldIdx] = useState<number | null>(null);
   const [dragOverFieldIdx, setDragOverFieldIdx] = useState<number | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ label?: string; options?: string }>({});
+  const fieldLabelInputRef = useRef<HTMLInputElement>(null);
+  const fieldOptionsInputRef = useRef<HTMLInputElement>(null);
   const [isSavingSchema, setIsSavingSchema] = useState(false);
 
   // Unit deletion state
@@ -870,6 +873,7 @@ export const UnitsManagement: React.FC = () => {
     setFieldAcceptCategory('all');
     setFieldMaxFiles(3);
     setShareWithOtherForm(false);
+    setFieldErrors({});
   };
 
   const switchBuilderTab = (tab: 'public' | 'internal') => {
@@ -878,19 +882,33 @@ export const UnitsManagement: React.FC = () => {
   };
 
   const handleAddField = () => {
-    if (fieldType !== 'divider' && !fieldLabel.trim()) return;
+    const isOptionsType = ['select', 'radio', 'checkbox'].includes(fieldType);
+    const parsedOptions = isOptionsType ? fieldOptions.split(',').map((o) => o.trim()).filter(Boolean) : undefined;
+    const errors: { label?: string; options?: string } = {};
+
+    if (fieldType !== 'divider' && !fieldLabel.trim()) {
+      errors.label = 'Field Label is required. Please enter a field name.';
+    }
+    if (isOptionsType && (!parsedOptions || parsedOptions.length === 0)) {
+      errors.options = 'At least one option (comma-separated) is required.';
+    }
+
+    if (errors.label || errors.options) {
+      setFieldErrors(errors);
+      if (errors.label) {
+        fieldLabelInputRef.current?.focus();
+      } else if (errors.options) {
+        fieldOptionsInputRef.current?.focus();
+      }
+      return;
+    }
+
+    setFieldErrors({});
     const effectiveLabel =
       fieldType === 'divider'
         ? fieldPlaceholder.trim()
         : fieldLabel.trim();
     const fieldId = (effectiveLabel || 'divider').toLowerCase().replace(/[^a-z0-9]/g, '_');
-    const isOptionsType = ['select', 'radio', 'checkbox'].includes(fieldType);
-    const parsedOptions = isOptionsType ? fieldOptions.split(',').map((o) => o.trim()).filter(Boolean) : undefined;
-
-    if (isOptionsType && (!parsedOptions || parsedOptions.length === 0)) {
-      alert('Please enter at least one option (comma-separated) for Dropdown, Radio, or Checkbox fields.');
-      return;
-    }
 
     const targetScope: 'public' | 'internal' | 'both' = shareWithOtherForm
       ? 'both'
@@ -2266,7 +2284,10 @@ export const UnitsManagement: React.FC = () => {
                               type="button"
                               role="radio"
                               aria-checked={isSelected}
-                              onClick={() => setFieldType(value)}
+                              onClick={() => {
+                                setFieldType(value);
+                                setFieldErrors({});
+                              }}
                               className={`flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                                 isSelected
                                   ? builderTab === 'public'
@@ -2284,7 +2305,7 @@ export const UnitsManagement: React.FC = () => {
                     </div>
 
                     {/* Row 2: Horizontal Field Inputs */}
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
                       {fieldType !== 'divider' && (
                         <div className={
                           ['select', 'radio', 'checkbox'].includes(fieldType)
@@ -2293,10 +2314,11 @@ export const UnitsManagement: React.FC = () => {
                             ? 'md:col-span-3'
                             : 'md:col-span-6'
                         }>
-                          <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
-                            Field Label *
+                          <label className={`label text-[10px] font-bold uppercase tracking-wider py-0.5 ${fieldErrors.label ? 'text-rose-600' : 'text-slate-500'}`}>
+                            <span>Field Label <span className="text-rose-500">*</span></span>
                           </label>
                           <input
+                            ref={fieldLabelInputRef}
                             type="text"
                             placeholder={
                               builderTab === 'public'
@@ -2304,24 +2326,55 @@ export const UnitsManagement: React.FC = () => {
                                 : 'e.g. Content Pillar, Campaign Tag, Asset Format'
                             }
                             value={fieldLabel}
-                            onChange={(e) => setFieldLabel(e.target.value)}
-                            className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-semibold focus:border-blue-500"
+                            onChange={(e) => {
+                              setFieldLabel(e.target.value);
+                              if (fieldErrors.label && e.target.value.trim()) {
+                                setFieldErrors((prev) => ({ ...prev, label: undefined }));
+                              }
+                            }}
+                            className={`input input-bordered rounded-xl w-full text-xs h-10 font-semibold transition-all ${
+                              fieldErrors.label
+                                ? 'bg-rose-50/40 border-rose-400 ring-2 ring-rose-500/15 focus:border-rose-500'
+                                : 'bg-white border-slate-200 focus:border-blue-500'
+                            }`}
                           />
+                          {fieldErrors.label && (
+                            <p className="text-[11px] font-bold text-rose-600 mt-1 flex items-center gap-1">
+                              <span>⚠</span>
+                              <span>{fieldErrors.label}</span>
+                            </p>
+                          )}
                         </div>
                       )}
 
                       {['select', 'radio', 'checkbox'].includes(fieldType) && (
                         <div className="md:col-span-4">
-                          <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
-                            Options (Comma-Separated) *
+                          <label className={`label text-[10px] font-bold uppercase tracking-wider py-0.5 ${fieldErrors.options ? 'text-rose-600' : 'text-slate-500'}`}>
+                            <span>Options (Comma-Separated) <span className="text-rose-500">*</span></span>
                           </label>
                           <input
+                            ref={fieldOptionsInputRef}
                             type="text"
                             placeholder="Option 1, Option 2, Option 3"
                             value={fieldOptions}
-                            onChange={(e) => setFieldOptions(e.target.value)}
-                            className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-medium"
+                            onChange={(e) => {
+                              setFieldOptions(e.target.value);
+                              if (fieldErrors.options && e.target.value.trim()) {
+                                setFieldErrors((prev) => ({ ...prev, options: undefined }));
+                              }
+                            }}
+                            className={`input input-bordered rounded-xl w-full text-xs h-10 font-medium transition-all ${
+                              fieldErrors.options
+                                ? 'bg-rose-50/40 border-rose-400 ring-2 ring-rose-500/15 focus:border-rose-500'
+                                : 'bg-white border-slate-200 focus:border-blue-500'
+                            }`}
                           />
+                          {fieldErrors.options && (
+                            <p className="text-[11px] font-bold text-rose-600 mt-1 flex items-center gap-1">
+                              <span>⚠</span>
+                              <span>{fieldErrors.options}</span>
+                            </p>
+                          )}
                         </div>
                       )}
 
