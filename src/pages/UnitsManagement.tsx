@@ -39,6 +39,8 @@ import {
   CheckSquare,
   Paperclip,
   Minus,
+  Copy,
+  GripVertical,
 } from 'lucide-react';
 
 export interface CustomService {
@@ -161,6 +163,8 @@ export const UnitsManagement: React.FC = () => {
   const [fieldMaxFiles, setFieldMaxFiles] = useState<number>(3);
   const [shareWithOtherForm, setShareWithOtherForm] = useState(false);
   const [editingFieldIndex, setEditingFieldIndex] = useState<number | null>(null);
+  const [draggingFieldIdx, setDraggingFieldIdx] = useState<number | null>(null);
+  const [dragOverFieldIdx, setDragOverFieldIdx] = useState<number | null>(null);
   const [isSavingSchema, setIsSavingSchema] = useState(false);
 
   // Unit deletion state
@@ -942,6 +946,38 @@ export const UnitsManagement: React.FC = () => {
     setSchemaFields(schemaFields.filter((_, i) => i !== index));
     if (editingFieldIndex === index) {
       resetFieldForm();
+    }
+  };
+
+  const handleDuplicateField = (index: number) => {
+    const source = schemaFields[index];
+    if (!source) return;
+    const uniqueSuffix = Date.now().toString().slice(-4);
+    const cloned: SchemaField = {
+      ...source,
+      id: `${source.id}_copy_${uniqueSuffix}`,
+      label:
+        source.type === 'divider'
+          ? source.label
+          : source.label
+          ? `${source.label} (Copy)`
+          : 'Field (Copy)',
+      options: source.options ? [...source.options] : undefined,
+    };
+    const next = [...schemaFields];
+    next.splice(index + 1, 0, cloned);
+    setSchemaFields(next);
+  };
+
+  const handleDropFieldReorder = (sourceRawIdx: number, targetRawIdx: number) => {
+    if (sourceRawIdx === targetRawIdx || sourceRawIdx < 0 || targetRawIdx < 0) return;
+    const next = [...schemaFields];
+    const [moved] = next.splice(sourceRawIdx, 1);
+    if (!moved) return;
+    next.splice(targetRawIdx, 0, moved);
+    setSchemaFields(next);
+    if (editingFieldIndex === sourceRawIdx) {
+      setEditingFieldIndex(targetRawIdx);
     }
   };
 
@@ -2378,23 +2414,83 @@ export const UnitsManagement: React.FC = () => {
                             </div>
                           ) : (
                             <div className="space-y-2">
-                              {displayedFields.map(({ f, rawIdx }, tabIdx) => (
+                              {displayedFields.map(({ f, rawIdx }, tabIdx) => {
+                                const isDivider = f.type === 'divider';
+                                const isDragging = draggingFieldIdx === rawIdx;
+                                const isDragTarget = dragOverFieldIdx === rawIdx && draggingFieldIdx !== null && draggingFieldIdx !== rawIdx;
+                                const displayTitle = isDivider
+                                  ? (f.label && f.label.toLowerCase() !== 'divider' ? f.label : f.placeholder || 'Horizontal Divider Line')
+                                  : f.label;
+
+                                return (
                                 <div
                                   key={f.id || rawIdx}
-                                  className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all ${
-                                    editingFieldIndex === rawIdx
+                                  draggable
+                                  onDragStart={(e) => {
+                                    setDraggingFieldIdx(rawIdx);
+                                    e.dataTransfer.effectAllowed = 'move';
+                                    e.dataTransfer.setData('text/plain', String(rawIdx));
+                                  }}
+                                  onDragOver={(e) => {
+                                    e.preventDefault();
+                                    e.dataTransfer.dropEffect = 'move';
+                                    if (dragOverFieldIdx !== rawIdx) setDragOverFieldIdx(rawIdx);
+                                  }}
+                                  onDragLeave={() => {
+                                    if (dragOverFieldIdx === rawIdx) setDragOverFieldIdx(null);
+                                  }}
+                                  onDrop={(e) => {
+                                    e.preventDefault();
+                                    const src = draggingFieldIdx !== null ? draggingFieldIdx : Number(e.dataTransfer.getData('text/plain'));
+                                    if (!isNaN(src)) {
+                                      handleDropFieldReorder(src, rawIdx);
+                                    }
+                                    setDraggingFieldIdx(null);
+                                    setDragOverFieldIdx(null);
+                                  }}
+                                  onDragEnd={() => {
+                                    setDraggingFieldIdx(null);
+                                    setDragOverFieldIdx(null);
+                                  }}
+                                  className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all select-none ${
+                                    isDragging
+                                      ? 'opacity-45 scale-[0.99] border-blue-400 bg-blue-50/40'
+                                      : isDragTarget
+                                      ? 'ring-2 ring-blue-500/70 border-blue-400 bg-blue-50/50'
+                                      : editingFieldIndex === rawIdx
                                       ? 'bg-blue-50/60 border-blue-300'
+                                      : isDivider
+                                      ? 'bg-amber-50/75 border-amber-200/90 hover:border-amber-300'
                                       : 'bg-white border-slate-200 hover:border-slate-300'
                                   }`}
                                 >
-                                  <div className="flex items-center gap-3">
-                                    <span className="w-6 h-6 rounded-lg bg-slate-100 text-slate-600 font-extrabold text-[11px] flex items-center justify-center shrink-0">
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <span
+                                      className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 transition-colors shrink-0"
+                                      title="Drag to reorder"
+                                    >
+                                      <GripVertical className="w-4 h-4" />
+                                    </span>
+                                    <span
+                                      className={`w-6 h-6 rounded-lg font-extrabold text-[11px] flex items-center justify-center shrink-0 ${
+                                        isDivider
+                                          ? 'bg-amber-200/70 text-amber-900'
+                                          : 'bg-slate-100 text-slate-600'
+                                      }`}
+                                    >
                                       {tabIdx + 1}
                                     </span>
-                                    <div>
+                                    <div className="min-w-0">
                                       <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="font-bold text-xs text-slate-900">{f.label}</span>
-                                        {f.required && (
+                                        <span className={`font-bold text-xs ${isDivider ? 'text-amber-950' : 'text-slate-900'}`}>
+                                          {displayTitle}
+                                        </span>
+                                        {isDivider && (
+                                          <span className="text-[9px] text-amber-800 font-black uppercase tracking-wider bg-amber-100 px-1.5 py-0.5 rounded-md border border-amber-300/80">
+                                            — Layout Divider
+                                          </span>
+                                        )}
+                                        {!isDivider && f.required && (
                                           <span className="text-[9px] text-rose-600 font-black uppercase tracking-wider bg-rose-50 px-1.5 py-0.5 rounded-md border border-rose-100">
                                             Required
                                           </span>
@@ -2413,8 +2509,8 @@ export const UnitsManagement: React.FC = () => {
                                           </span>
                                         )}
                                       </div>
-                                      <div className="text-[10px] text-slate-400 font-medium">
-                                        Type: <span className="capitalize text-slate-600">{f.type}</span>
+                                      <div className={`text-[10px] font-medium ${isDivider ? 'text-amber-700/80' : 'text-slate-400'}`}>
+                                        Type: <span className={`capitalize ${isDivider ? 'text-amber-900 font-semibold' : 'text-slate-600'}`}>{isDivider ? 'Section Divider (Non-Data)' : f.type}</span>
                                         {f.options && f.options.length > 0 && (
                                           <span> • Options: {f.options.join(', ')}</span>
                                         )}
@@ -2422,7 +2518,7 @@ export const UnitsManagement: React.FC = () => {
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center gap-1">
+                                  <div className="flex items-center gap-1 shrink-0">
                                     <button
                                       type="button"
                                       onClick={() => handleMoveFieldInTab(rawIdx, 'up')}
@@ -2443,6 +2539,14 @@ export const UnitsManagement: React.FC = () => {
                                     </button>
                                     <button
                                       type="button"
+                                      onClick={() => handleDuplicateField(rawIdx)}
+                                      className="btn btn-ghost btn-xs text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg p-1.5"
+                                      title="Duplicate Field"
+                                    >
+                                      <Copy className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => handleEditField(rawIdx)}
                                       className="btn btn-ghost btn-xs text-blue-600 hover:bg-blue-50 rounded-lg p-1.5"
                                       title="Edit Field"
@@ -2459,7 +2563,8 @@ export const UnitsManagement: React.FC = () => {
                                     </button>
                                   </div>
                                 </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           )}
 
