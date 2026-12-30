@@ -78,7 +78,7 @@ Verify exact field `id`, `label`, `type`, `options`, and `scope` (`public` vs
    - Year selector + optional Quarter/Month filter.
    - **`Preview Sample Data`** toggle (with clear amber `SAMPLE DATA PREVIEW`
      banner) whenever the unit has no live submissions yet.
-   - **`Export CSV`** and **`Print / PDF`** buttons.
+   - **`Export CSV`** and **`Print / PDF`** buttons in the top bar, **PLUS an individual `Export PDF` button (`html-to-image` + `jsPDF`) on every report section card** so staff can download each chart/table cleanly into slides.
    - Standard 3 sub-tabs:
      1. `<Unit> Executive Dashboard` (custom charts & tables)
      2. `Individual Staff KPI`

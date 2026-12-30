@@ -364,6 +364,100 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
   const [statusScope, setStatusScope] = useState<StatusScope>('all_active');
   const [useSampleData, setUseSampleData] = useState<boolean>(false);
   const [showVipDrawer, setShowVipDrawer] = useState<boolean>(false);
+  const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
+
+  const handleExportSectionPdf = async (elementId: string, title: string) => {
+    const elem = document.getElementById(elementId);
+    if (!elem || exportingPdfId) return;
+
+    setExportingPdfId(elementId);
+    try {
+      const [{ jsPDF }, { toPng }] = await Promise.all([
+        import('jspdf'),
+        import('html-to-image'),
+      ]);
+
+      const scrollChild = elem.querySelector('.overflow-x-auto') as HTMLElement | null;
+      const captureWidth = Math.max(
+        elem.offsetWidth,
+        scrollChild ? scrollChild.scrollWidth + 32 : 0
+      );
+
+      const captureOptions = {
+        pixelRatio: 2,
+        backgroundColor: '#ffffff',
+        cacheBust: true,
+        width: captureWidth,
+        style: {
+          overflow: 'visible',
+          width: `${captureWidth}px`,
+          maxWidth: 'none',
+        },
+        filter: (node: HTMLElement) => {
+          if (!(node instanceof HTMLElement)) return true;
+          if (node.dataset?.pdfIgnore === 'true') return false;
+          if (node.classList?.contains('no-print')) return false;
+          if (node.tagName === 'BUTTON') return false;
+          return true;
+        },
+      };
+
+      let dataUrl: string;
+      try {
+        dataUrl = await toPng(elem, captureOptions);
+      } catch {
+        dataUrl = await toPng(elem, { ...captureOptions, skipFonts: true });
+      }
+
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = dataUrl;
+      });
+
+      const pdf = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 12;
+
+      pdf.setFontSize(13);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setTextColor(15, 23, 42);
+      pdf.text(`MIMOS Corporate Communications — ${title}`, margin, margin + 4);
+
+      pdf.setFontSize(8.5);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setTextColor(100, 116, 139);
+      pdf.text(
+        `Generated on ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}${useSampleData ? ' (Sample Data Preview)' : ''}`,
+        margin,
+        margin + 9.5
+      );
+
+      const contentTop = margin + 14;
+      const availWidth = pageWidth - margin * 2;
+      const availHeight = pageHeight - contentTop - margin;
+      const ratio = Math.min(availWidth / img.width, availHeight / img.height);
+      const renderW = img.width * ratio;
+      const renderH = img.height * ratio;
+
+      pdf.addImage(dataUrl, 'PNG', margin, contentTop, renderW, renderH);
+
+      const safeFilename = title.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      pdf.save(`${safeFilename}.pdf`);
+    } catch (err) {
+      console.error('Failed to export PDF:', err);
+      alert('Failed to generate PDF. Please try again.');
+    } finally {
+      setExportingPdfId(null);
+    }
+  };
 
   // Determine available years from jobs (always include 2026)
   const availableYears = useMemo(() => {
@@ -941,7 +1035,7 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
       {activeSubTab === 'dashboard' && (
         <div className="space-y-6">
           {/* SECTION 1: HEADLINE FIGURES + SEPARATE OVERLAP SUMMARY + CATEGORY CHART */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-5">
+          <div id="ce-section-overview" className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-black text-slate-900 tracking-tight">
@@ -951,11 +1045,33 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
                   {quarterFilter === 'all' ? `Full-year ${selectedYear}` : `${quarterFilter} ${selectedYear}`} summary — category counts are tagged counts and may overlap.
                 </p>
               </div>
-              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-900 text-white self-start sm:self-auto">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                  Unique Activities ({quarterFilter === 'all' ? selectedYear : quarterFilter})
-                </span>
-                <span className="text-lg font-black leading-none">{viewData.uniqueActivitiesFiltered}</span>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-900 text-white">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                    Unique Activities ({quarterFilter === 'all' ? selectedYear : quarterFilter})
+                  </span>
+                  <span className="text-lg font-black leading-none">{viewData.uniqueActivitiesFiltered}</span>
+                </div>
+                <button
+                  type="button"
+                  data-pdf-ignore="true"
+                  disabled={exportingPdfId === 'ce-section-overview'}
+                  onClick={() =>
+                    handleExportSectionPdf(
+                      'ce-section-overview',
+                      `Corporate Event Activity Overview (${quarterFilter === 'all' ? selectedYear : `${quarterFilter} ${selectedYear}`})`
+                    )
+                  }
+                  className="btn btn-xs bg-white hover:bg-slate-100 text-slate-700 font-extrabold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1 transition-all h-9 px-3 disabled:opacity-60 normal-case"
+                  title="Download this section as PDF"
+                >
+                  {exportingPdfId === 'ce-section-overview' ? (
+                    <span className="loading loading-spinner loading-xs text-sky-600" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5 text-slate-500" />
+                  )}
+                  <span>{exportingPdfId === 'ce-section-overview' ? 'Exporting...' : 'Export PDF'}</span>
+                </button>
               </div>
             </div>
 
@@ -1096,14 +1212,36 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
           </div>
 
           {/* SECTION 2: TWO SIDE-BY-SIDE DOUGHNUT CHARTS */}
-          <div className="space-y-3">
-            <div>
-              <h3 className="text-base font-black text-slate-900 tracking-tight">
-                2. Stakeholder and geographic reach
-              </h3>
-              <p className="text-xs text-slate-500 font-medium">
-                Separate views of the same activities — should not be added to the activity totals.
-              </p>
+          <div id="ce-section-reach" className="space-y-3 p-1">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-black text-slate-900 tracking-tight">
+                  2. Stakeholder and geographic reach
+                </h3>
+                <p className="text-xs text-slate-500 font-medium">
+                  Separate views of the same activities — should not be added to the activity totals.
+                </p>
+              </div>
+              <button
+                type="button"
+                data-pdf-ignore="true"
+                disabled={exportingPdfId === 'ce-section-reach'}
+                onClick={() =>
+                  handleExportSectionPdf(
+                    'ce-section-reach',
+                    `Corporate Event Stakeholder & Geographic Reach (${quarterFilter === 'all' ? selectedYear : `${quarterFilter} ${selectedYear}`})`
+                  )
+                }
+                className="btn btn-xs bg-white hover:bg-slate-100 text-slate-700 font-extrabold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1 transition-all h-9 px-3 disabled:opacity-60 normal-case self-start sm:self-auto"
+                title="Download both charts as PDF"
+              >
+                {exportingPdfId === 'ce-section-reach' ? (
+                  <span className="loading loading-spinner loading-xs text-sky-600" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-slate-500" />
+                )}
+                <span>{exportingPdfId === 'ce-section-reach' ? 'Exporting...' : 'Export PDF'}</span>
+              </button>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -1130,7 +1268,7 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
           </div>
 
           {/* SECTION 3: QUARTERLY PERFORMANCE TABLE */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div id="ce-section-quarterly" className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
             <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-black text-slate-900 tracking-tight">
@@ -1140,9 +1278,31 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
                   Quarter-by-quarter annual trend summary for {selectedYear}. Empty quarters display “—”.
                 </p>
               </div>
-              <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 self-start sm:self-auto">
-                Cumulative Total: {selectedYear}
-              </span>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <span className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                  Cumulative Total: {selectedYear}
+                </span>
+                <button
+                  type="button"
+                  data-pdf-ignore="true"
+                  disabled={exportingPdfId === 'ce-section-quarterly'}
+                  onClick={() =>
+                    handleExportSectionPdf(
+                      'ce-section-quarterly',
+                      `Corporate Event Quarterly Performance Table (${selectedYear})`
+                    )
+                  }
+                  className="btn btn-xs bg-white hover:bg-slate-100 text-slate-700 font-extrabold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1 transition-all h-9 px-3 disabled:opacity-60 normal-case"
+                  title="Download quarterly table as PDF"
+                >
+                  {exportingPdfId === 'ce-section-quarterly' ? (
+                    <span className="loading loading-spinner loading-xs text-sky-600" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5 text-slate-500" />
+                  )}
+                  <span>{exportingPdfId === 'ce-section-quarterly' ? 'Exporting...' : 'Export PDF'}</span>
+                </button>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
