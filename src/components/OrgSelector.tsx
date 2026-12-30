@@ -69,19 +69,18 @@ export const OrgSelector: React.FC<OrgSelectorProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Filter search results with intelligent relevance scoring
+  // Filter search results — show all departments when empty so users can browse/scroll freely
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) {
-      // Return top 8 prominent departments initially as suggestions
-      return ORG_HIERARCHY.slice(0, 8);
+      return ORG_HIERARCHY;
     }
 
     const terms = q.split(/\s+/).filter(Boolean);
 
     return ORG_HIERARCHY.filter((item) => {
       return terms.every((term) => item.searchKey.includes(term));
-    }).slice(0, 15);
+    });
   }, [searchQuery]);
 
   // Handle select from search
@@ -331,9 +330,13 @@ export const OrgSelector: React.FC<OrgSelectorProps> = ({
           {/* Predictive Results Dropdown Popup */}
           {isOpen && (
             <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-2xl shadow-2xl max-h-80 overflow-y-auto divide-y divide-slate-100 p-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
-              <div className="px-3 py-1.5 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-400 bg-slate-50/80 rounded-xl mb-1">
-                <span>{searchQuery ? `Matching Departments (${searchResults.length})` : 'Popular / Suggested Departments'}</span>
-                <span>Press Enter to select</span>
+              <div className="sticky top-0 z-10 px-3 py-1.5 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-500 bg-slate-50/95 backdrop-blur-xs rounded-xl mb-1 border-b border-slate-100">
+                <span>
+                  {searchQuery
+                    ? `Matching Departments (${searchResults.length})`
+                    : `All Departments (${ORG_HIERARCHY.length}) — Scroll or type to filter`}
+                </span>
+                <span className="hidden sm:inline text-slate-400">Press Enter to select</span>
               </div>
 
               {searchResults.length === 0 ? (
