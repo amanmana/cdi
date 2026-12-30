@@ -98,6 +98,31 @@
   transform: translateZ(0);
 }
 
+/* Smooth staggered glide-in for Target Service Unit Bento Cards */
+@keyframes cciServiceCardGlide {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.cci-service-card-glide {
+  opacity: 0;
+  animation: cciServiceCardGlide 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cci-service-card-glide {
+    opacity: 1;
+    animation: none;
+  }
+}
+
 .flip-card-back {
   transform: rotateY(180deg) translateZ(1px);
 }

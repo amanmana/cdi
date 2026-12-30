@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { AlertCircle, Check, CheckCircle2, Calendar, AlertTriangle, Sparkles, User, Mail, FileText, Layers, Send, Camera, ArrowLeft, ArrowRight, Upload, Paperclip, X, Link2, ExternalLink, Eye, Edit3 } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Calendar, CalendarCheck, AlertTriangle, Sparkles, User, Mail, FileText, Layers, Send, Camera, ArrowLeft, ArrowRight, Upload, Paperclip, X, Link2, ExternalLink, Eye, Edit3, Palette, Cpu, Box, Megaphone, Share2, Globe, Clapperboard } from 'lucide-react';
 import { Turnstile } from '@marsidev/react-turnstile';
 import { DISABLE_TURNSTILE } from '../config/features';
 import { Footer } from '../components/Footer';
@@ -35,6 +35,124 @@ interface PendingPublicLink {
   badge: string;
   fieldLabel: string;
   unitName: string;
+}
+
+function getServiceVisual(name: string, displayLabel: string, isCustom: boolean) {
+  const hay = `${displayLabel} ${name}`.toLowerCase();
+  if (hay.includes('photo')) {
+    return {
+      Icon: Camera,
+      iconBg: 'bg-violet-100/90 text-violet-600 group-hover:bg-violet-600 group-hover:text-white',
+      iconSelected: 'bg-violet-600 text-white shadow-md shadow-violet-500/30',
+      cardSelected: 'bg-gradient-to-br from-violet-50/90 via-white to-purple-50/70 border-violet-500 ring-2 ring-violet-500/20 shadow-lg shadow-violet-500/10',
+      cardHover: 'hover:border-violet-300 hover:shadow-lg hover:shadow-violet-500/5',
+      checkBg: 'bg-violet-600 text-white border-violet-600',
+      badgeText: 'text-violet-700 bg-violet-50 border-violet-200/80',
+    };
+  }
+  if (hay.includes('video') || hay.includes('film')) {
+    return {
+      Icon: Clapperboard,
+      iconBg: 'bg-fuchsia-100/90 text-fuchsia-600 group-hover:bg-fuchsia-600 group-hover:text-white',
+      iconSelected: 'bg-fuchsia-600 text-white shadow-md shadow-fuchsia-500/30',
+      cardSelected: 'bg-gradient-to-br from-fuchsia-50/90 via-white to-pink-50/70 border-fuchsia-500 ring-2 ring-fuchsia-500/20 shadow-lg shadow-fuchsia-500/10',
+      cardHover: 'hover:border-fuchsia-300 hover:shadow-lg hover:shadow-fuchsia-500/5',
+      checkBg: 'bg-fuchsia-600 text-white border-fuchsia-600',
+      badgeText: 'text-fuchsia-700 bg-fuchsia-50 border-fuchsia-200/80',
+    };
+  }
+  if (hay.includes('web')) {
+    return {
+      Icon: Globe,
+      iconBg: 'bg-blue-100/90 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
+      iconSelected: 'bg-blue-600 text-white shadow-md shadow-blue-500/30',
+      cardSelected: 'bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/70 border-blue-500 ring-2 ring-blue-500/20 shadow-lg shadow-blue-500/10',
+      cardHover: 'hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5',
+      checkBg: 'bg-blue-600 text-white border-blue-600',
+      badgeText: 'text-blue-700 bg-blue-50 border-blue-200/80',
+    };
+  }
+  if (hay.includes('rapid') || hay.includes('proto')) {
+    return {
+      Icon: Cpu,
+      iconBg: 'bg-teal-100/90 text-teal-600 group-hover:bg-teal-600 group-hover:text-white',
+      iconSelected: 'bg-teal-600 text-white shadow-md shadow-teal-500/30',
+      cardSelected: 'bg-gradient-to-br from-teal-50/90 via-white to-cyan-50/70 border-teal-500 ring-2 ring-teal-500/20 shadow-lg shadow-teal-500/10',
+      cardHover: 'hover:border-teal-300 hover:shadow-lg hover:shadow-teal-500/5',
+      checkBg: 'bg-teal-600 text-white border-teal-600',
+      badgeText: 'text-teal-700 bg-teal-50 border-teal-200/80',
+    };
+  }
+  if (hay.includes('3d') || hay.includes('model')) {
+    return {
+      Icon: Box,
+      iconBg: 'bg-sky-100/90 text-sky-600 group-hover:bg-sky-600 group-hover:text-white',
+      iconSelected: 'bg-sky-600 text-white shadow-md shadow-sky-500/30',
+      cardSelected: 'bg-gradient-to-br from-sky-50/90 via-white to-blue-50/70 border-sky-500 ring-2 ring-sky-500/20 shadow-lg shadow-sky-500/10',
+      cardHover: 'hover:border-sky-300 hover:shadow-lg hover:shadow-sky-500/5',
+      checkBg: 'bg-sky-600 text-white border-sky-600',
+      badgeText: 'text-sky-700 bg-sky-50 border-sky-200/80',
+    };
+  }
+  if (hay.includes('graphic') || hay.includes('digital design')) {
+    return {
+      Icon: Palette,
+      iconBg: 'bg-indigo-100/90 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white',
+      iconSelected: 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30',
+      cardSelected: 'bg-gradient-to-br from-indigo-50/90 via-white to-blue-50/70 border-indigo-500 ring-2 ring-indigo-500/20 shadow-lg shadow-indigo-500/10',
+      cardHover: 'hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-500/5',
+      checkBg: 'bg-indigo-600 text-white border-indigo-600',
+      badgeText: 'text-indigo-700 bg-indigo-50 border-indigo-200/80',
+    };
+  }
+  if (hay.includes('content') || hay.includes('pr') || hay.includes('writer') || hay.includes('media')) {
+    return {
+      Icon: Megaphone,
+      iconBg: 'bg-amber-100/90 text-amber-600 group-hover:bg-amber-600 group-hover:text-white',
+      iconSelected: 'bg-amber-500 text-white shadow-md shadow-amber-500/30',
+      cardSelected: 'bg-gradient-to-br from-amber-50/90 via-white to-orange-50/70 border-amber-500 ring-2 ring-amber-500/20 shadow-lg shadow-amber-500/10',
+      cardHover: 'hover:border-amber-300 hover:shadow-lg hover:shadow-amber-500/5',
+      checkBg: 'bg-amber-500 text-white border-amber-500',
+      badgeText: 'text-amber-700 bg-amber-50 border-amber-200/80',
+    };
+  }
+  if (hay.includes('socmed') || hay.includes('social')) {
+    return {
+      Icon: Share2,
+      iconBg: 'bg-rose-100/90 text-rose-600 group-hover:bg-rose-600 group-hover:text-white',
+      iconSelected: 'bg-rose-600 text-white shadow-md shadow-rose-500/30',
+      cardSelected: 'bg-gradient-to-br from-rose-50/90 via-white to-pink-50/70 border-rose-500 ring-2 ring-rose-500/20 shadow-lg shadow-rose-500/10',
+      cardHover: 'hover:border-rose-300 hover:shadow-lg hover:shadow-rose-500/5',
+      checkBg: 'bg-rose-600 text-white border-rose-600',
+      badgeText: 'text-rose-700 bg-rose-50 border-rose-200/80',
+    };
+  }
+  if (hay.includes('event')) {
+    return {
+      Icon: CalendarCheck,
+      iconBg: 'bg-emerald-100/90 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white',
+      iconSelected: 'bg-emerald-600 text-white shadow-md shadow-emerald-500/30',
+      cardSelected: 'bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/70 border-emerald-500 ring-2 ring-emerald-500/20 shadow-lg shadow-emerald-500/10',
+      cardHover: 'hover:border-emerald-300 hover:shadow-lg hover:shadow-emerald-500/5',
+      checkBg: 'bg-emerald-600 text-white border-emerald-600',
+      badgeText: 'text-emerald-700 bg-emerald-50 border-emerald-200/80',
+    };
+  }
+  return {
+    Icon: isCustom ? Sparkles : Layers,
+    iconBg: isCustom
+      ? 'bg-purple-100/90 text-purple-600 group-hover:bg-purple-600 group-hover:text-white'
+      : 'bg-blue-100/90 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
+    iconSelected: isCustom
+      ? 'bg-purple-600 text-white shadow-md shadow-purple-500/30'
+      : 'bg-blue-600 text-white shadow-md shadow-blue-500/30',
+    cardSelected: isCustom
+      ? 'bg-gradient-to-br from-purple-50/90 via-white to-indigo-50/70 border-purple-500 ring-2 ring-purple-500/20 shadow-lg shadow-purple-500/10'
+      : 'bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/70 border-blue-500 ring-2 ring-blue-500/20 shadow-lg shadow-blue-500/10',
+    cardHover: isCustom ? 'hover:border-purple-300 hover:shadow-lg hover:shadow-purple-500/5' : 'hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5',
+    checkBg: isCustom ? 'bg-purple-600 text-white border-purple-600' : 'bg-blue-600 text-white border-blue-600',
+    badgeText: isCustom ? 'text-purple-700 bg-purple-50 border-purple-200/80' : 'text-blue-700 bg-blue-50 border-blue-200/80',
+  };
 }
 
 function getPublicLinkBadge(urlStr: string): { badge: string; host: string } {
@@ -769,101 +887,144 @@ export const PublicHome: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
-                  {units.map((u) => {
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {units.map((u, idx) => {
                     const key = `unit_${u.name}`;
                     const isSelected = selectedServiceKeys.includes(key);
                     const displayTitle = u.display_label || u.public_label || u.name;
-                    const deptTag = u.department_name ? u.department_name.toUpperCase() : 'GENERAL';
+                    const deptLabel = u.department_name || 'Corporate Services';
+                    const subUnitLabel = u.public_label && u.public_label !== u.name ? u.name : null;
+                    const { Icon, iconBg, iconSelected, cardSelected, cardHover, checkBg, badgeText } = getServiceVisual(
+                      u.name,
+                      displayTitle,
+                      false
+                    );
+
                     return (
                       <button
                         key={u.id}
                         type="button"
                         onClick={() => handleToggleService(key)}
-                        className={`p-4 rounded-2xl text-left transition-all duration-200 border flex flex-col justify-between relative group min-h-[105px] ${
+                        style={{ animationDelay: `${idx * 55}ms` }}
+                        className={`cci-service-card-glide p-4 rounded-2xl text-left transition-all duration-250 border flex flex-col justify-between gap-3.5 relative group cursor-pointer focus:outline-none focus:ring-4 focus:ring-blue-500/15 ${
                           isSelected
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-lg shadow-blue-500/25 ring-2 ring-blue-600/30 -translate-y-0.5'
-                            : 'bg-slate-50/70 text-slate-700 border-slate-200 hover:border-blue-400 hover:bg-white hover:shadow-md'
+                            ? `${cardSelected} -translate-y-0.5`
+                            : `bg-white border-slate-200/90 ${cardHover} hover:-translate-y-0.5`
                         }`}
                       >
-                        <div className="flex items-center justify-between w-full mb-2">
-                          <span
-                            className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md transition-colors ${
-                              isSelected
-                                ? 'bg-white/20 text-white'
-                                : 'bg-slate-200/70 text-slate-600 group-hover:bg-blue-100 group-hover:text-blue-700'
+                        <div className="flex items-start justify-between gap-3 w-full">
+                          <div
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 group-hover:scale-110 group-hover:-rotate-3 ${
+                              isSelected ? iconSelected : iconBg
                             }`}
                           >
-                            {deptTag}
-                          </span>
-                          <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border transition-all ${
-                            isSelected
-                              ? 'bg-white text-blue-600 border-white shadow-sm'
-                              : 'border-slate-300 bg-white/50 group-hover:border-blue-400'
-                          }`}>
-                            {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                            <Icon className="w-5 h-5" />
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {isSelected && (
+                              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${badgeText}`}>
+                                Selected
+                              </span>
+                            )}
+                            <div
+                              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border-2 transition-all duration-200 ${
+                                isSelected
+                                  ? `${checkBg} scale-105 shadow-xs`
+                                  : 'border-slate-200 bg-slate-50 group-hover:border-slate-300'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                            </div>
                           </div>
                         </div>
-                        <div>
-                          <div className="font-extrabold text-sm tracking-tight leading-snug">
+
+                        <div className="space-y-1">
+                          <div className="font-extrabold text-[15px] text-slate-900 tracking-tight leading-snug">
                             {displayTitle}
                           </div>
-                          {u.public_label && u.public_label !== u.name && (
-                            <div className={`text-[10px] font-medium mt-1 ${isSelected ? 'text-blue-100' : 'text-slate-400'}`}>
-                              Unit: {u.name}
-                            </div>
-                          )}
+                          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 truncate">
+                            <span className="truncate">{deptLabel}</span>
+                            {subUnitLabel && (
+                              <>
+                                <span className="text-slate-300">•</span>
+                                <span className="text-slate-500 font-semibold truncate">{subUnitLabel}</span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </button>
                     );
                   })}
 
-                  {/* Custom Client Services (e.g. Photography under Events Management) */}
-                  {customServices.map((s) => {
+                  {/* Custom Client Services (e.g. Photography, Web Development, Video Service) */}
+                  {customServices.map((s, sIdx) => {
                     const key = `service_${s.id}`;
                     const isSelected = selectedServiceKeys.includes(key);
                     const displayTitle = s.display_label || s.name;
-                    const deptTag = s.department_name ? s.department_name.toUpperCase() : 'CORPORATE EVENT';
+                    const deptLabel = s.department_name || 'Specialized Service';
+                    const animIdx = units.length + sIdx;
+                    const { Icon, iconBg, iconSelected, cardSelected, cardHover, checkBg, badgeText } = getServiceVisual(
+                      s.name,
+                      displayTitle,
+                      true
+                    );
+
                     return (
                       <button
                         key={`service-${s.id}`}
                         type="button"
                         onClick={() => handleToggleService(key)}
-                        className={`p-4 rounded-2xl text-left transition-all duration-200 border flex flex-col justify-between relative group min-h-[105px] ${
+                        style={{ animationDelay: `${animIdx * 55}ms` }}
+                        className={`cci-service-card-glide p-4 rounded-2xl text-left transition-all duration-250 border flex flex-col justify-between gap-3.5 relative group cursor-pointer focus:outline-none focus:ring-4 focus:ring-purple-500/15 ${
                           isSelected
-                            ? 'bg-purple-600 text-white border-purple-600 shadow-lg shadow-purple-500/25 ring-2 ring-purple-600/30 -translate-y-0.5'
-                            : 'bg-slate-50/70 text-slate-700 border-slate-200 hover:border-purple-400 hover:bg-white hover:shadow-md'
+                            ? `${cardSelected} -translate-y-0.5`
+                            : `bg-white border-slate-200/90 ${cardHover} hover:-translate-y-0.5`
                         }`}
                       >
-                        <div className="flex items-center justify-between w-full mb-2">
-                          <span
-                            className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md transition-colors ${
-                              isSelected
-                                ? 'bg-white/20 text-white'
-                                : 'bg-purple-100 text-purple-700 group-hover:bg-purple-200'
+                        <div className="flex items-start justify-between gap-3 w-full">
+                          <div
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 group-hover:scale-110 group-hover:-rotate-3 ${
+                              isSelected ? iconSelected : iconBg
                             }`}
                           >
-                            {deptTag}
-                          </span>
-                          <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border transition-all ${
-                            isSelected
-                              ? 'bg-white text-purple-600 border-white shadow-sm'
-                              : 'border-slate-300 bg-white/50 group-hover:border-purple-400'
-                          }`}>
+                            <Icon className="w-5 h-5" />
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
                             {isSelected ? (
-                              <Check className="w-2.5 h-2.5 stroke-[3]" />
+                              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${badgeText}`}>
+                                Selected
+                              </span>
                             ) : (
-                              <Sparkles className="w-2.5 h-2.5 text-purple-400 group-hover:text-purple-600 transition-colors" />
+                              <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                                Specialized
+                              </span>
                             )}
+                            <div
+                              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border-2 transition-all duration-200 ${
+                                isSelected
+                                  ? `${checkBg} scale-105 shadow-xs`
+                                  : 'border-slate-200 bg-slate-50 group-hover:border-slate-300'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                            </div>
                           </div>
                         </div>
-                        <div>
-                          <div className="font-extrabold text-sm tracking-tight leading-snug flex items-center gap-1.5">
-                            <Camera className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                            <span>{displayTitle}</span>
+
+                        <div className="space-y-1">
+                          <div className="font-extrabold text-[15px] text-slate-900 tracking-tight leading-snug">
+                            {displayTitle}
                           </div>
-                          <div className={`text-[10px] font-medium mt-1 ${isSelected ? 'text-purple-100' : 'text-slate-400'}`}>
-                            Unit: {s.target_unit_name}
+                          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 truncate">
+                            <span className="truncate">{deptLabel}</span>
+                            {s.target_unit_name && (
+                              <>
+                                <span className="text-slate-300">•</span>
+                                <span className="text-slate-500 font-semibold truncate">{s.target_unit_name}</span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </button>
