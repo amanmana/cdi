@@ -3,6 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ReportsPage } from './ReportsPage';
 import { SocialMediaReports } from '../components/SocialMediaReports';
+import { CorporateEventReports } from '../components/CorporateEventReports';
 import { UnitClientAnalytics } from '../components/UnitClientAnalytics';
 import {
   FolderKanban,
@@ -3156,19 +3157,33 @@ export const UnitWorkspacePage: React.FC<{ defaultTab?: string }> = ({ defaultTa
         <UnitClientAnalytics unitName={currentUnit} unitJobs={unitJobs} />
       )}
 
-      {/* 6. TAB 4: REPORTS HUB (Universal for all Units & Roles) */}
+      {/* 6. TAB 4: REPORTS HUB (Unit-Specific Intelligence Hub) */}
       {activeTab === 'reports' && (
-        <SocialMediaReports
-          jobs={unitJobs}
-          user={user}
-          currentUnit={currentUnit}
-          allUsers={allUsersList}
-          unitFormSchema={
-            unitsList.find(
-              (u) => u.name?.toLowerCase().trim() === (currentUnit || '').toLowerCase().trim()
-            )?.form_schema || []
-          }
-        />
+        (currentUnit || '').toLowerCase().includes('event') ? (
+          <CorporateEventReports
+            jobs={unitJobs}
+            user={user}
+            currentUnit={currentUnit}
+            allUsers={allUsersList}
+            unitFormSchema={
+              unitsList.find(
+                (u) => u.name?.toLowerCase().trim() === (currentUnit || '').toLowerCase().trim()
+              )?.form_schema || []
+            }
+          />
+        ) : (
+          <SocialMediaReports
+            jobs={unitJobs}
+            user={user}
+            currentUnit={currentUnit}
+            allUsers={allUsersList}
+            unitFormSchema={
+              unitsList.find(
+                (u) => u.name?.toLowerCase().trim() === (currentUnit || '').toLowerCase().trim()
+              )?.form_schema || []
+            }
+          />
+        )
       )}
 
       {/* MODAL: ADD KANBAN COLUMN */}
