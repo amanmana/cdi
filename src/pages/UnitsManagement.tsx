@@ -917,6 +917,9 @@ export const UnitsManagement: React.FC = () => {
     setFieldMaxFiles(field.max_files || 3);
     setShareWithOtherForm(field.scope === 'both');
     setEditingFieldIndex(index);
+    setTimeout(() => {
+      document.getElementById('field-editor-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 50);
   };
 
   const handleMoveFieldInTab = (indexInSchema: number, direction: 'up' | 'down') => {
@@ -2156,44 +2159,42 @@ export const UnitsManagement: React.FC = () => {
                   </div>
                 )}
 
-                {/* WORKBENCH: SIDE-BY-SIDE BUILDER GRID */}
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-                  {/* Left Column: Vertical Field Creator Card */}
-                  <div className="xl:col-span-4 bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col gap-4">
-                    <h3 className="font-bold text-xs text-slate-800 uppercase tracking-widest border-b border-slate-200 pb-2.5">
-                      {editingFieldIndex !== null
+                {/* WORKBENCH: TOP HORIZONTAL CREATOR + 2-COLUMN SPLIT (FIELDS LEFT, LIVE PREVIEW RIGHT) */}
+                <div className="space-y-6">
+                  {/* Top Row (Full Width): Horizontal Field Creator / Editor Bar */}
+                  <div
+                    id="field-editor-panel"
+                    className={`p-5 rounded-2xl border transition-all flex flex-col gap-3.5 ${
+                      editingFieldIndex !== null
                         ? builderTab === 'public'
-                          ? '⚡ Edit Public Form Field'
-                          : '⚡ Edit Staff Task Field'
-                        : builderTab === 'public'
-                        ? '✨ Add Field to Public Form'
-                        : '✨ Add Field to Staff Task Form'}
-                    </h3>
+                          ? 'bg-blue-50/40 border-blue-300 ring-2 ring-blue-500/20'
+                          : 'bg-purple-50/40 border-purple-300 ring-2 ring-purple-500/20'
+                        : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
+                      <h3 className="font-bold text-xs text-slate-800 uppercase tracking-widest">
+                        {editingFieldIndex !== null
+                          ? builderTab === 'public'
+                            ? '⚡ Edit Public Form Field'
+                            : '⚡ Edit Staff Task Field'
+                          : builderTab === 'public'
+                          ? '✨ Add Field to Public Form'
+                          : '✨ Add Field to Staff Task Form'}
+                      </h3>
+                      {editingFieldIndex !== null && (
+                        <span className="text-[10px] font-bold text-blue-600 bg-blue-100/70 px-2.5 py-0.5 rounded-full">
+                          Editing Field #{editingFieldIndex + 1}
+                        </span>
+                      )}
+                    </div>
 
-                    {fieldType !== 'divider' && (
-                      <div>
-                        <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
-                          Field Label *
-                        </label>
-                        <input
-                          type="text"
-                          placeholder={
-                            builderTab === 'public'
-                              ? 'e.g. Artwork Dimension (cm), Target Audience'
-                              : 'e.g. Content Pillar, Campaign Tag, Asset Format'
-                          }
-                          value={fieldLabel}
-                          onChange={(e) => setFieldLabel(e.target.value)}
-                          className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-semibold focus:border-blue-500"
-                        />
-                      </div>
-                    )}
-
+                    {/* Row 1: Horizontal Input Type Radio Strip */}
                     <div>
                       <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
                         Input Type (Field Type)
                       </label>
-                      <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Input Type">
+                      <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-1.5" role="radiogroup" aria-label="Input Type">
                         {[
                           { value: 'text', label: 'Text', Icon: Type },
                           { value: 'textarea', label: 'Textarea', Icon: AlignLeft },
@@ -2214,7 +2215,7 @@ export const UnitsManagement: React.FC = () => {
                               role="radio"
                               aria-checked={isSelected}
                               onClick={() => setFieldType(value)}
-                              className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
+                              className={`flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                                 isSelected
                                   ? builderTab === 'public'
                                     ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
@@ -2230,156 +2231,201 @@ export const UnitsManagement: React.FC = () => {
                       </div>
                     </div>
 
-                    {fieldType === 'file' && (
-                      <div className="space-y-3 p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl">
-                        <div>
-                          <label className="label text-[10px] font-bold text-blue-800 uppercase tracking-wider py-0.5">
-                            Allowed File Types
+                    {/* Row 2: Horizontal Field Inputs */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                      {fieldType !== 'divider' && (
+                        <div className={
+                          ['select', 'radio', 'checkbox'].includes(fieldType)
+                            ? 'md:col-span-4'
+                            : fieldType === 'file'
+                            ? 'md:col-span-3'
+                            : 'md:col-span-6'
+                        }>
+                          <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
+                            Field Label *
                           </label>
-                          <select
-                            value={fieldAcceptCategory}
-                            onChange={(e) => setFieldAcceptCategory(e.target.value as any)}
-                            className="select select-bordered bg-white border-blue-200 rounded-xl w-full text-xs h-9 font-medium"
-                          >
-                            <option value="all">All Supported (Images &amp; Documents)</option>
-                            <option value="images">Images Only (JPG, PNG, WebP)</option>
-                            <option value="documents">Documents Only (PDF, Word, Excel, PPT, TXT, CSV)</option>
-                          </select>
+                          <input
+                            type="text"
+                            placeholder={
+                              builderTab === 'public'
+                                ? 'e.g. Artwork Dimension (cm), Target Audience'
+                                : 'e.g. Content Pillar, Campaign Tag, Asset Format'
+                            }
+                            value={fieldLabel}
+                            onChange={(e) => setFieldLabel(e.target.value)}
+                            className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-semibold focus:border-blue-500"
+                          />
                         </div>
-                        <div>
-                          <label className="label text-[10px] font-bold text-blue-800 uppercase tracking-wider py-0.5">
-                            Max Files Allowed (Per Field)
-                          </label>
-                          <select
-                            value={fieldMaxFiles}
-                            onChange={(e) => setFieldMaxFiles(Number(e.target.value))}
-                            className="select select-bordered bg-white border-blue-200 rounded-xl w-full text-xs h-9 font-medium"
-                          >
-                            {[1, 2, 3, 4, 5].map((n) => (
-                              <option key={n} value={n}>
-                                Up to {n} {n === 1 ? 'file' : 'files'}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <p className="text-[10px] text-blue-700 leading-relaxed font-medium">
-                          Stored securely in Cloudflare R2. Images ≤2MB (auto-compressed to WebP), Documents ≤5MB. Max 5 files total per public ticket.
-                        </p>
-                      </div>
-                    )}
+                      )}
 
-                    {['select', 'radio', 'checkbox'].includes(fieldType) && (
-                      <div>
+                      {['select', 'radio', 'checkbox'].includes(fieldType) && (
+                        <div className="md:col-span-4">
+                          <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
+                            Options (Comma-Separated) *
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Option 1, Option 2, Option 3"
+                            value={fieldOptions}
+                            onChange={(e) => setFieldOptions(e.target.value)}
+                            className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-medium"
+                          />
+                        </div>
+                      )}
+
+                      {fieldType === 'file' && (
+                        <>
+                          <div className="md:col-span-3">
+                            <label className="label text-[10px] font-bold text-blue-800 uppercase tracking-wider py-0.5">
+                              Allowed File Types
+                            </label>
+                            <select
+                              value={fieldAcceptCategory}
+                              onChange={(e) => setFieldAcceptCategory(e.target.value as any)}
+                              className="select select-bordered bg-white border-blue-200 rounded-xl w-full text-xs h-10 font-medium"
+                            >
+                              <option value="all">All Supported (Images &amp; Docs)</option>
+                              <option value="images">Images Only (JPG, PNG, WebP)</option>
+                              <option value="documents">Documents Only (PDF, Office, TXT)</option>
+                            </select>
+                          </div>
+                          <div className="md:col-span-2">
+                            <label className="label text-[10px] font-bold text-blue-800 uppercase tracking-wider py-0.5">
+                              Max Files
+                            </label>
+                            <select
+                              value={fieldMaxFiles}
+                              onChange={(e) => setFieldMaxFiles(Number(e.target.value))}
+                              className="select select-bordered bg-white border-blue-200 rounded-xl w-full text-xs h-10 font-medium"
+                            >
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <option key={n} value={n}>
+                                  Up to {n} {n === 1 ? 'file' : 'files'}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </>
+                      )}
+
+                      <div className={
+                        fieldType === 'divider'
+                          ? 'md:col-span-6'
+                          : ['select', 'radio', 'checkbox', 'file'].includes(fieldType)
+                          ? 'md:col-span-4'
+                          : 'md:col-span-6'
+                      }>
                         <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
-                          Options (Comma-Separated) *
+                          {fieldType === 'divider' ? 'Divider Title (Optional)' : 'Placeholder / Helper Text'}
                         </label>
                         <input
                           type="text"
-                          placeholder="Option 1, Option 2, Option 3"
-                          value={fieldOptions}
-                          onChange={(e) => setFieldOptions(e.target.value)}
+                          placeholder={
+                            fieldType === 'divider'
+                              ? 'e.g. Event Schedule & Venue (leave blank for line only)'
+                              : 'e.g. 1920×1080 px or Select category...'
+                          }
+                          value={fieldPlaceholder}
+                          onChange={(e) => setFieldPlaceholder(e.target.value)}
                           className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-medium"
                         />
                       </div>
-                    )}
 
-                    <div>
-                      <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
-                        {fieldType === 'divider' ? 'Divider Title (Optional)' : 'Placeholder / Helper Text'}
-                      </label>
-                      <input
-                        type="text"
-                        placeholder={
-                          fieldType === 'divider'
-                            ? 'e.g. Event Schedule & Venue (leave blank for line only)'
-                            : 'e.g. 1920×1080 px or Select category...'
-                        }
-                        value={fieldPlaceholder}
-                        onChange={(e) => setFieldPlaceholder(e.target.value)}
-                        className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-medium"
-                      />
-                    </div>
-
-                    {/* Mandatory Checkbox (Hidden for Layout Dividers) */}
-                    {fieldType !== 'divider' ? (
-                      <div className="flex items-center gap-2 pt-1">
-                        <input
-                          type="checkbox"
-                          id="reqCheck"
-                          checked={fieldRequired}
-                          onChange={(e) => setFieldRequired(e.target.checked)}
-                          className="checkbox checkbox-primary checkbox-sm rounded-lg"
-                        />
-                        <label htmlFor="reqCheck" className="text-xs font-bold text-slate-700 cursor-pointer">
-                          Mandatory (Required Field)
-                        </label>
-                      </div>
-                    ) : (
-                      <p className="text-[11px] text-slate-500 bg-white border border-slate-200 rounded-xl p-2.5 font-medium">
-                        Displays a clean horizontal divider line (with an optional section title above) to group long forms neatly.
-                      </p>
-                    )}
-
-                    {/* Intuitive Cross-Form Share Checkbox */}
-                    <div className="p-3 bg-white rounded-xl border border-slate-200/80">
-                      <div className="flex items-start gap-2">
-                        <input
-                          type="checkbox"
-                          id="shareOtherFormCheck"
-                          checked={shareWithOtherForm}
-                          onChange={(e) => setShareWithOtherForm(e.target.checked)}
-                          className="checkbox checkbox-sm rounded-lg mt-0.5 checkbox-accent"
-                        />
-                        <label htmlFor="shareOtherFormCheck" className="text-[11px] font-semibold text-slate-700 cursor-pointer leading-tight">
-                          {builderTab === 'public'
-                            ? '🔄 Also include this field in Staff Task Form (+ Add Task)'
-                            : '🔄 Also include this field in Client Intake Form'}
-                        </label>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-1 pl-6">
-                        {shareWithOtherForm
-                          ? 'This field will appear in BOTH forms (Client Intake & Internal Tasks).'
-                          : builderTab === 'public'
-                          ? 'This field will only appear in the Client Intake Form.'
-                          : 'This field will only appear in the Staff Task Form.'}
-                      </p>
-                    </div>
-
-                    <div className="flex gap-2 pt-2">
-                      <button
-                        onClick={handleAddField}
-                        className={`btn text-white font-bold text-xs rounded-xl flex-1 h-10 border-none shadow-sm ${
-                          builderTab === 'public' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-purple-600 hover:bg-purple-700'
-                        }`}
-                      >
-                        {editingFieldIndex !== null
-                          ? 'Update Field'
-                          : builderTab === 'public'
-                          ? 'Add to Client Form'
-                          : 'Add to Staff Form'}
-                      </button>
-                      {editingFieldIndex !== null && (
-                        <button
-                          onClick={resetFieldForm}
-                          className="btn btn-ghost text-slate-500 font-bold text-xs rounded-xl h-10"
-                        >
-                          Cancel
-                        </button>
+                      {fieldType === 'divider' && (
+                        <div className="md:col-span-6">
+                          <p className="text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200 rounded-xl px-3.5 py-2.5 font-medium h-10 flex items-center">
+                            Displays a clean horizontal divider line (with an optional section title) to group long forms neatly.
+                          </p>
+                        </div>
                       )}
+                    </div>
+
+                    {fieldType === 'file' && (
+                      <p className="text-[10px] text-blue-700 bg-blue-50/70 border border-blue-200/70 rounded-xl px-3 py-1.5 font-medium">
+                        Stored securely in Cloudflare R2. Images ≤2MB (auto-compressed to WebP), Documents ≤5MB. Max 5 files total per public ticket.
+                      </p>
+                    )}
+
+                    {/* Row 3: Toggles & Submit Action */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70">
+                      <div className="flex flex-wrap items-center gap-4">
+                        {fieldType !== 'divider' && (
+                          <label htmlFor="reqCheck" className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              id="reqCheck"
+                              checked={fieldRequired}
+                              onChange={(e) => setFieldRequired(e.target.checked)}
+                              className="checkbox checkbox-primary checkbox-sm rounded-lg"
+                            />
+                            <span className="text-xs font-bold text-slate-700">Mandatory (Required Field)</span>
+                          </label>
+                        )}
+
+                        <label
+                          htmlFor="shareOtherFormCheck"
+                          className="flex items-center gap-2 px-3 py-1.5 bg-white rounded-xl border border-slate-200/80 cursor-pointer hover:border-slate-300 transition-colors"
+                          title={
+                            shareWithOtherForm
+                              ? 'This field will appear in BOTH forms (Client Intake & Internal Tasks).'
+                              : builderTab === 'public'
+                              ? 'This field will only appear in the Client Intake Form.'
+                              : 'This field will only appear in the Staff Task Form.'
+                          }
+                        >
+                          <input
+                            type="checkbox"
+                            id="shareOtherFormCheck"
+                            checked={shareWithOtherForm}
+                            onChange={(e) => setShareWithOtherForm(e.target.checked)}
+                            className="checkbox checkbox-sm rounded-lg checkbox-accent"
+                          />
+                          <span className="text-[11px] font-semibold text-slate-700">
+                            {builderTab === 'public'
+                              ? '🔄 Also include in Staff Task Form (+ Add Task)'
+                              : '🔄 Also include in Client Intake Form'}
+                          </span>
+                        </label>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {editingFieldIndex !== null && (
+                          <button
+                            type="button"
+                            onClick={resetFieldForm}
+                            className="btn btn-ghost text-slate-500 font-bold text-xs rounded-xl h-10"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleAddField}
+                          className={`btn text-white font-bold text-xs rounded-xl px-6 h-10 border-none shadow-sm ${
+                            builderTab === 'public' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-purple-600 hover:bg-purple-700'
+                          }`}
+                        >
+                          {editingFieldIndex !== null
+                            ? 'Update Field'
+                            : builderTab === 'public'
+                            ? '+ Add to Client Form'
+                            : '+ Add to Staff Form'}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Right Column: Filtered Configured Fields List & Live Preview */}
-                  <div className="xl:col-span-8 flex flex-col gap-6">
-                    {/* Active Fields List for this Tab */}
-                    {(() => {
-                      const displayedFields = schemaFields
-                        .map((f, rawIdx) => ({ f, rawIdx }))
-                        .filter(({ f }) => (builderTab === 'public' ? getFieldScope(f) !== 'internal' : getFieldScope(f) !== 'public'));
+                  {/* Bottom Row (2 Columns): Left = Fields List (5 cols) | Right = Sticky Live Preview (7 cols) */}
+                  {(() => {
+                    const displayedFields = schemaFields
+                      .map((f, rawIdx) => ({ f, rawIdx }))
+                      .filter(({ f }) => (builderTab === 'public' ? getFieldScope(f) !== 'internal' : getFieldScope(f) !== 'public'));
 
-                      return (
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between">
+                    return (
+                      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                        {/* Left Column: Configured Fields List */}
+                        <div className="xl:col-span-5 space-y-3">
+                          <div className="flex items-center justify-between flex-wrap gap-2">
                             <h3 className="font-bold text-xs text-slate-800 uppercase tracking-widest flex items-center gap-2">
                               {builderTab === 'public' ? (
                                 <>
@@ -2397,12 +2443,12 @@ export const UnitsManagement: React.FC = () => {
                               {builderTab === 'public' ? (
                                 <>
                                   <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500"></span> Public Only</span>
-                                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Shared (Both Forms)</span>
+                                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Shared</span>
                                 </>
                               ) : (
                                 <>
                                   <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-purple-500"></span> Internal Only</span>
-                                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Shared (Both Forms)</span>
+                                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Shared</span>
                                 </>
                               )}
                             </div>
@@ -2410,7 +2456,7 @@ export const UnitsManagement: React.FC = () => {
 
                           {displayedFields.length === 0 ? (
                             <div className="p-8 text-center bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 text-slate-400 text-xs font-medium">
-                              No fields configured for {builderTab === 'public' ? 'Client Intake Form' : 'Internal Staff Task Form'} yet. Use the panel on the left to add your first field.
+                              No fields configured for {builderTab === 'public' ? 'Client Intake Form' : 'Internal Staff Task Form'} yet. Use the bar above to add your first field.
                             </div>
                           ) : (
                             <div className="space-y-2">
@@ -2452,7 +2498,7 @@ export const UnitsManagement: React.FC = () => {
                                     setDraggingFieldIdx(null);
                                     setDragOverFieldIdx(null);
                                   }}
-                                  className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all select-none ${
+                                  className={`flex items-center justify-between gap-2 p-3 rounded-2xl border transition-all select-none ${
                                     isDragging
                                       ? 'opacity-45 scale-[0.99] border-blue-400 bg-blue-50/40'
                                       : isDragTarget
@@ -2464,7 +2510,7 @@ export const UnitsManagement: React.FC = () => {
                                       : 'bg-white border-slate-200 hover:border-slate-300'
                                   }`}
                                 >
-                                  <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="flex items-center gap-2 min-w-0">
                                     <span
                                       className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 transition-colors shrink-0"
                                       title="Drag to reorder"
@@ -2481,49 +2527,49 @@ export const UnitsManagement: React.FC = () => {
                                       {tabIdx + 1}
                                     </span>
                                     <div className="min-w-0">
-                                      <div className="flex items-center gap-2 flex-wrap">
-                                        <span className={`font-bold text-xs ${isDivider ? 'text-amber-950' : 'text-slate-900'}`}>
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className={`font-bold text-xs break-words ${isDivider ? 'text-amber-950' : 'text-slate-900'}`}>
                                           {displayTitle}
                                         </span>
                                         {isDivider && (
                                           <span className="text-[9px] text-amber-800 font-black uppercase tracking-wider bg-amber-100 px-1.5 py-0.5 rounded-md border border-amber-300/80">
-                                            — Layout Divider
+                                            — Divider
                                           </span>
                                         )}
                                         {!isDivider && f.required && (
                                           <span className="text-[9px] text-rose-600 font-black uppercase tracking-wider bg-rose-50 px-1.5 py-0.5 rounded-md border border-rose-100">
-                                            Required
+                                            Req
                                           </span>
                                         )}
                                         {getFieldScope(f) === 'both' ? (
                                           <span className="text-[9px] bg-emerald-50 text-emerald-700 font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md border border-emerald-200">
-                                            🔄 Shared (Public & Staff)
+                                            🔄 Shared
                                           </span>
                                         ) : getFieldScope(f) === 'internal' ? (
                                           <span className="text-[9px] bg-purple-50 text-purple-700 font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md border border-purple-200">
-                                            🏢 Staff Task Only
+                                            🏢 Staff
                                           </span>
                                         ) : (
                                           <span className="text-[9px] bg-blue-50 text-blue-700 font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md border border-blue-200">
-                                            🌐 Public Only
+                                            🌐 Public
                                           </span>
                                         )}
                                       </div>
-                                      <div className={`text-[10px] font-medium ${isDivider ? 'text-amber-700/80' : 'text-slate-400'}`}>
+                                      <div className={`text-[10px] font-medium truncate ${isDivider ? 'text-amber-700/80' : 'text-slate-400'}`}>
                                         Type: <span className={`capitalize ${isDivider ? 'text-amber-900 font-semibold' : 'text-slate-600'}`}>{isDivider ? 'Section Divider (Non-Data)' : f.type}</span>
                                         {f.options && f.options.length > 0 && (
-                                          <span> • Options: {f.options.join(', ')}</span>
+                                          <span> • {f.options.join(', ')}</span>
                                         )}
                                       </div>
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center gap-1 shrink-0">
+                                  <div className="flex items-center gap-0.5 shrink-0">
                                     <button
                                       type="button"
                                       onClick={() => handleMoveFieldInTab(rawIdx, 'up')}
                                       disabled={tabIdx === 0}
-                                      className="btn btn-ghost btn-xs text-slate-400 hover:text-slate-700 disabled:opacity-20"
+                                      className="btn btn-ghost btn-xs px-1 text-slate-400 hover:text-slate-700 disabled:opacity-20"
                                       title="Move Up"
                                     >
                                       ▲
@@ -2532,7 +2578,7 @@ export const UnitsManagement: React.FC = () => {
                                       type="button"
                                       onClick={() => handleMoveFieldInTab(rawIdx, 'down')}
                                       disabled={tabIdx === displayedFields.length - 1}
-                                      className="btn btn-ghost btn-xs text-slate-400 hover:text-slate-700 disabled:opacity-20"
+                                      className="btn btn-ghost btn-xs px-1 text-slate-400 hover:text-slate-700 disabled:opacity-20"
                                       title="Move Down"
                                     >
                                       ▼
@@ -2540,7 +2586,7 @@ export const UnitsManagement: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() => handleDuplicateField(rawIdx)}
-                                      className="btn btn-ghost btn-xs text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg p-1.5"
+                                      className="btn btn-ghost btn-xs text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg p-1"
                                       title="Duplicate Field"
                                     >
                                       <Copy className="w-3.5 h-3.5" />
@@ -2548,7 +2594,7 @@ export const UnitsManagement: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() => handleEditField(rawIdx)}
-                                      className="btn btn-ghost btn-xs text-blue-600 hover:bg-blue-50 rounded-lg p-1.5"
+                                      className="btn btn-ghost btn-xs text-blue-600 hover:bg-blue-50 rounded-lg p-1"
                                       title="Edit Field"
                                     >
                                       <Edit2 className="w-3.5 h-3.5" />
@@ -2556,7 +2602,7 @@ export const UnitsManagement: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() => handleRemoveField(rawIdx)}
-                                      className="btn btn-ghost btn-xs text-rose-600 hover:bg-rose-50 rounded-lg p-1.5"
+                                      className="btn btn-ghost btn-xs text-rose-600 hover:bg-rose-50 rounded-lg p-1"
                                       title="Delete Field"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -2567,10 +2613,22 @@ export const UnitsManagement: React.FC = () => {
                               })}
                             </div>
                           )}
+                        </div>
 
-                          {/* Live Preview Dedicated to this Tab */}
-                          {displayedFields.length > 0 && (
-                            <div className="mt-6 bg-slate-50 p-6 rounded-2xl border border-slate-200 space-y-4">
+                        {/* Right Column: Sticky Live Form Preview */}
+                        <div className="xl:col-span-7 xl:sticky xl:top-6">
+                          {displayedFields.length === 0 ? (
+                            <div className="bg-slate-50 p-8 rounded-2xl border border-dashed border-slate-200 text-center space-y-2">
+                              <Eye className="w-6 h-6 text-slate-300 mx-auto" />
+                              <div className="text-xs font-extrabold text-slate-500 uppercase tracking-widest">
+                                Live Form Preview
+                              </div>
+                              <p className="text-xs text-slate-400">
+                                Add fields using the bar above to preview your form layout in real time.
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4">
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                   <Eye className={`w-4 h-4 ${builderTab === 'public' ? 'text-blue-600' : 'text-purple-600'}`} />
@@ -2814,9 +2872,9 @@ export const UnitsManagement: React.FC = () => {
                             </div>
                           )}
                         </div>
-                      );
-                    })()}
-                  </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             ) : (
