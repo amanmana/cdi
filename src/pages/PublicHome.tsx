@@ -338,10 +338,17 @@ export const PublicHome: React.FC = () => {
   const [fileErrorByKey, setFileErrorByKey] = useState<Record<string, string>>({});
   const [dragOverFieldKey, setDragOverFieldKey] = useState<string | null>(null);
   const [showReviewModal, setShowReviewModal] = useState<boolean>(false);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [validationIssues, setValidationIssues] = useState<
-    Array<{ key: string; label: string; message: string; elementId: string; unitIdx?: number }>
+    Array<{ key: string; label: string; message: string; elementId: string; step?: 1 | 2 | 3; unitIdx?: number }>
   >([]);
+
+  const scrollToFormTop = () => {
+    setTimeout(() => {
+      document.getElementById('public-form-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 30);
+  };
 
   const clearFieldError = (key: string) => {
     setFieldErrors((prev) => {
@@ -353,7 +360,10 @@ export const PublicHome: React.FC = () => {
     setValidationIssues((prev) => (prev.some((i) => i.key === key) ? prev.filter((i) => i.key !== key) : prev));
   };
 
-  const focusValidationIssue = (issue: { elementId: string; unitIdx?: number }) => {
+  const focusValidationIssue = (issue: { elementId: string; step?: 1 | 2 | 3; unitIdx?: number }) => {
+    if (issue.step && issue.step !== wizardStep) {
+      setWizardStep(issue.step);
+    }
     if (typeof issue.unitIdx === 'number') {
       setActiveUnitIndex(issue.unitIdx);
     }
@@ -368,7 +378,7 @@ export const PublicHome: React.FC = () => {
           focusable.focus({ preventScroll: true });
         }
       }
-    }, typeof issue.unitIdx === 'number' ? 120 : 40);
+    }, issue.step || typeof issue.unitIdx === 'number' ? 140 : 40);
   };
 
   useEffect(() => {
@@ -561,26 +571,29 @@ export const PublicHome: React.FC = () => {
     return true;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const issues: Array<{ key: string; label: string; message: string; elementId: string; unitIdx?: number }> = [];
-
+  const collectStep1Issues = () => {
+    const issues: Array<{ key: string; label: string; message: string; elementId: string; step: 1 | 2 | 3; unitIdx?: number }> = [];
     if (selectedItems.length === 0) {
       issues.push({
         key: 'units',
         label: 'Target Service Units',
-        message: 'Please select at least one service unit or custom service.',
+        message: 'Please select at least one service unit or specialized service to continue.',
         elementId: 'section-target-units',
+        step: 1,
       });
     }
+    return issues;
+  };
 
+  const collectStep2Issues = () => {
+    const issues: Array<{ key: string; label: string; message: string; elementId: string; step: 1 | 2 | 3; unitIdx?: number }> = [];
     if (!clientName.trim()) {
       issues.push({
         key: 'clientName',
         label: 'Full Name',
         message: 'Please enter your full name.',
         elementId: 'field-client-name',
+        step: 2,
       });
     }
 
@@ -593,6 +606,7 @@ export const PublicHome: React.FC = () => {
           ? 'Please enter your official @mimos.my email address.'
           : 'Please enter your email address.',
         elementId: 'field-client-email',
+        step: 2,
       });
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       issues.push({
@@ -600,6 +614,7 @@ export const PublicHome: React.FC = () => {
         label: 'Email Address',
         message: 'Please enter a valid email address format (e.g. name@mimos.my).',
         elementId: 'field-client-email',
+        step: 2,
       });
     } else if (restrictMimosEmailOnly && !/^[^\s@]+@mimos\.my$/i.test(trimmedEmail)) {
       issues.push({
@@ -607,6 +622,7 @@ export const PublicHome: React.FC = () => {
         label: 'Email Address',
         message: 'Only official @mimos.my email addresses are permitted.',
         elementId: 'field-client-email',
+        step: 2,
       });
     }
 
@@ -616,6 +632,7 @@ export const PublicHome: React.FC = () => {
         label: 'Organization & Department',
         message: 'Please select your Company and Department / Unit.',
         elementId: 'field-org-selector',
+        step: 2,
       });
     }
 
@@ -625,6 +642,7 @@ export const PublicHome: React.FC = () => {
         label: 'Master Job Title',
         message: 'Please enter a clear title for your job request.',
         elementId: 'field-master-title',
+        step: 2,
       });
     }
 
@@ -634,10 +652,14 @@ export const PublicHome: React.FC = () => {
         label: 'Target Deadline',
         message: 'Please choose your target completion deadline.',
         elementId: 'field-target-deadline',
+        step: 2,
       });
     }
+    return issues;
+  };
 
-    // Check required fields for each selected unit
+  const collectStep3Issues = () => {
+    const issues: Array<{ key: string; label: string; message: string; elementId: string; step: 1 | 2 | 3; unitIdx?: number }> = [];
     for (let i = 0; i < selectedItems.length; i++) {
       const item = selectedItems[i];
       const scopeData = unitScopes[item.key];
@@ -649,6 +671,7 @@ export const PublicHome: React.FC = () => {
           label: `${unitTag}Scope of Work`,
           message: `Please describe the scope of work or deliverables for ${item.display_label}.`,
           elementId: `field-unit-scope-${item.key}`,
+          step: 3,
           unitIdx: i,
         });
       }
@@ -667,6 +690,7 @@ export const PublicHome: React.FC = () => {
               label: `${unitTag}${field.label}`,
               message: `Please upload a file or add a shared link for "${field.label}".`,
               elementId: `field-unit-${item.key}-${field.id}`,
+              step: 3,
               unitIdx: i,
             });
           }
@@ -689,6 +713,7 @@ export const PublicHome: React.FC = () => {
               label: `${unitTag}${field.label}`,
               message: `${actionVerb} ${field.label}.`,
               elementId: `field-unit-${item.key}-${field.id}`,
+              step: 3,
               unitIdx: i,
             });
           }
@@ -702,18 +727,83 @@ export const PublicHome: React.FC = () => {
         label: 'Security Verification',
         message: 'Please complete the security verification check below.',
         elementId: 'field-turnstile',
+        step: 3,
       });
     }
+    return issues;
+  };
 
+  const applyIssues = (issues: Array<{ key: string; label: string; message: string; elementId: string; step?: 1 | 2 | 3; unitIdx?: number }>) => {
+    const nextErrMap: Record<string, string> = {};
+    for (const iss of issues) {
+      nextErrMap[iss.key] = iss.message;
+    }
+    setFieldErrors(nextErrMap);
+    setValidationIssues(issues);
+    setError(null);
     if (issues.length > 0) {
-      const nextErrMap: Record<string, string> = {};
-      for (const iss of issues) {
-        nextErrMap[iss.key] = iss.message;
-      }
-      setFieldErrors(nextErrMap);
-      setValidationIssues(issues);
-      setError(null);
       focusValidationIssue(issues[0]);
+    }
+  };
+
+  const handleNextFromStep1 = () => {
+    const issues = collectStep1Issues();
+    if (issues.length > 0) {
+      applyIssues(issues);
+      return;
+    }
+    setFieldErrors({});
+    setValidationIssues([]);
+    setWizardStep(2);
+    scrollToFormTop();
+  };
+
+  const handleNextFromStep2 = () => {
+    const issues = collectStep2Issues();
+    if (issues.length > 0) {
+      applyIssues(issues);
+      return;
+    }
+    setFieldErrors({});
+    setValidationIssues([]);
+    setWizardStep(3);
+    scrollToFormTop();
+  };
+
+  const handleWizardStepClick = (targetStep: 1 | 2 | 3) => {
+    if (targetStep === wizardStep) return;
+    if (targetStep < wizardStep) {
+      setFieldErrors({});
+      setValidationIssues([]);
+      setWizardStep(targetStep);
+      scrollToFormTop();
+      return;
+    }
+    // Moving forward: validate prerequisite steps
+    const s1 = collectStep1Issues();
+    if (s1.length > 0) {
+      applyIssues(s1);
+      return;
+    }
+    if (targetStep === 3) {
+      const s2 = collectStep2Issues();
+      if (s2.length > 0) {
+        applyIssues(s2);
+        return;
+      }
+    }
+    setFieldErrors({});
+    setValidationIssues([]);
+    setWizardStep(targetStep);
+    scrollToFormTop();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const issues = [...collectStep1Issues(), ...collectStep2Issues(), ...collectStep3Issues()];
+    if (issues.length > 0) {
+      applyIssues(issues);
       return;
     }
 
@@ -897,11 +987,84 @@ export const PublicHome: React.FC = () => {
         </div>
 
         {/* Card Form Container */}
-        <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/80 overflow-hidden">
+        <div
+          id="public-form-card"
+          className="bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/80 overflow-hidden scroll-mt-6"
+        >
           {/* Top Gradient Accent Line */}
           <div className="h-2 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500"></div>
 
-          <div className="p-8 sm:p-10 md:p-12 lg:p-14 flex flex-col gap-8">
+          {/* 3-STEP WIZARD HEADER PROGRESS BAR */}
+          <div className="bg-slate-50/90 border-b border-slate-200/80 px-6 sm:px-10 py-4">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              {[
+                {
+                  step: 1 as const,
+                  title: 'Select Services',
+                  subtitle:
+                    selectedItems.length > 0
+                      ? `${selectedItems.length} ${selectedItems.length === 1 ? 'unit' : 'units'} chosen`
+                      : 'Choose support teams',
+                },
+                {
+                  step: 2 as const,
+                  title: 'Request Details',
+                  subtitle: 'Applicant & timeline',
+                },
+                {
+                  step: 3 as const,
+                  title: 'Unit Specifications',
+                  subtitle:
+                    selectedItems.length > 0
+                      ? `${selectedItems.filter(isUnitComplete).length}/${selectedItems.length} ready`
+                      : 'Scope & submit',
+                },
+              ].map((st) => {
+                const isActive = wizardStep === st.step;
+                const isCompleted = wizardStep > st.step;
+                return (
+                  <button
+                    key={st.step}
+                    type="button"
+                    onClick={() => handleWizardStepClick(st.step)}
+                    className={`flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-white border-blue-500 shadow-sm ring-2 ring-blue-500/15'
+                        : isCompleted
+                        ? 'bg-emerald-50/60 border-emerald-200/90 hover:bg-emerald-50'
+                        : 'bg-white/60 border-slate-200/70 hover:bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <div
+                      className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0 transition-all ${
+                        isCompleted
+                          ? 'bg-emerald-500 text-white shadow-xs'
+                          : isActive
+                          ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/30'
+                          : 'bg-slate-200/80 text-slate-500'
+                      }`}
+                    >
+                      {isCompleted ? <Check className="w-4 h-4 stroke-[3]" /> : st.step}
+                    </div>
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[11px] sm:text-xs font-extrabold truncate ${
+                          isActive ? 'text-blue-700' : isCompleted ? 'text-emerald-800' : 'text-slate-600'
+                        }`}
+                      >
+                        {st.title}
+                      </div>
+                      <div className="text-[10px] font-medium text-slate-400 truncate hidden sm:block">
+                        {st.subtitle}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-6 sm:p-10 md:p-12 flex flex-col gap-8">
             {error && (
               <div className="alert alert-error text-sm py-3.5 px-4 rounded-2xl shadow-sm bg-rose-500 text-white border-none flex items-center gap-3">
                 <AlertCircle className="w-5 h-5 shrink-0" />
@@ -910,7 +1073,11 @@ export const PublicHome: React.FC = () => {
             )}
 
             <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-8">
-              {/* SECTION 1: TARGET SERVICE UNITS (MULTI-SELECT) */}
+              {/* ======================================================= */}
+              {/* STEP 1: TARGET SERVICE UNITS (3x3 MODERN BENTO CARDS)   */}
+              {/* ======================================================= */}
+              {wizardStep === 1 && (
+                <div className="space-y-6 animate-in fade-in duration-200">
               <div
                 id="section-target-units"
                 className={`space-y-4 rounded-2xl transition-all ${
@@ -1105,7 +1272,39 @@ export const PublicHome: React.FC = () => {
                 )}
               </div>
 
-              {/* SECTION 2: APPLICANT DETAILS */}
+              {/* Step 1 Footer Navigation */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-5 border-t border-slate-100">
+                <div className="text-xs font-medium text-slate-500">
+                  {selectedItems.length > 0 ? (
+                    <span>
+                      <strong className="text-slate-800">{selectedItems.length}</strong>{' '}
+                      {selectedItems.length === 1 ? 'service selected' : 'services selected'}:{' '}
+                      <span className="text-blue-700 font-semibold">
+                        {selectedItems.map((s) => s.display_label).join(', ')}
+                      </span>
+                    </span>
+                  ) : (
+                    <span>Select one or more service units above to get started.</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleNextFromStep1}
+                  className="btn bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl px-7 h-12 border-none shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2 shrink-0"
+                >
+                  <span>Next: Request Details</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+              </div>
+              )}
+
+              {/* ======================================================= */}
+              {/* STEP 2: REQUEST & APPLICANT DETAILS (COMBINED)          */}
+              {/* ======================================================= */}
+              {wizardStep === 2 && (
+                <div className="space-y-8 animate-in fade-in duration-200">
+              {/* Applicant Info Sub-block */}
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-3">
@@ -1115,9 +1314,9 @@ export const PublicHome: React.FC = () => {
                     <div>
                       <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                         <User className="w-3.5 h-3.5 text-blue-600" />
-                        Applicant Information
+                        Request &amp; Applicant Details
                       </h2>
-                      <p className="text-[11px] text-slate-400 font-medium">Official contact details for ticket updates and tracking</p>
+                      <p className="text-[11px] text-slate-400 font-medium">Your official contact details, project title, and target completion deadline</p>
                     </div>
                   </div>
 
@@ -1253,19 +1452,13 @@ export const PublicHome: React.FC = () => {
                 </div>
               </div>
 
-              {/* SECTION 3: SCOPE & TIMELINE */}
-              <div className="space-y-6">
-                <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs shrink-0">
-                    3
-                  </div>
-                  <div>
-                    <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-blue-600" />
-                      Scope & Timeline
-                    </h2>
-                    <p className="text-[11px] text-slate-400 font-medium">Specify the master job title, completion deadline, and deliverables for each selected unit</p>
-                  </div>
+              {/* Project Title & Timeline Sub-block (part of Step 2) */}
+              <div className="space-y-5 pt-4 border-t border-slate-100">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                  <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                    Project Overview &amp; Timeline
+                  </h3>
                 </div>
 
                 {/* Paired Master Title (2 cols) & Dateline (1 col) */}
@@ -1367,29 +1560,65 @@ export const PublicHome: React.FC = () => {
                 </div>
               </div>
 
-              {/* VISUAL TRANSITION DIVIDER BETWEEN GENERAL INFO & UNIT SPECIFICATIONS */}
-              <div className="relative my-3 py-4">
-                <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                  <div className="w-full border-t-2 border-dashed border-slate-200" />
-                </div>
-                <div className="relative flex justify-center">
-                  <div className="bg-gradient-to-r from-blue-50/90 via-white to-blue-50/90 px-6 py-2 rounded-full border border-blue-200 shadow-xs flex items-center gap-3">
-                    <span className="relative flex h-2.5 w-2.5">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-600"></span>
-                    </span>
-                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                      Detailed Scope & Specifications Form
-                    </span>
-                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-blue-600 text-white tracking-wider uppercase">
-                      Part 2
+              {/* Step 2 Validation Summary (if any) */}
+              {validationIssues.filter((i) => i.step === 2).length > 0 && (
+                <div className="p-4 rounded-2xl bg-rose-50/90 border border-rose-200 shadow-xs space-y-2.5 animate-in fade-in duration-200">
+                  <div className="flex items-center gap-2 text-rose-700">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span className="text-xs font-extrabold uppercase tracking-wider">
+                      Please complete the required details below before continuing
                     </span>
                   </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {validationIssues
+                      .filter((i) => i.step === 2)
+                      .map((iss) => (
+                        <button
+                          key={iss.key}
+                          type="button"
+                          onClick={() => focusValidationIssue(iss)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100/70 text-rose-700 border border-rose-200 text-[11px] font-bold transition-colors cursor-pointer shadow-2xs"
+                        >
+                          <span>{iss.label}</span>
+                          <ArrowRight className="w-3 h-3 opacity-60" />
+                        </button>
+                      ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* SECTION 4: UNIT DELIVERABLES & REQUIREMENTS */}
+              {/* Step 2 Footer Navigation */}
+              <div className="flex items-center justify-between gap-3 pt-5 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFieldErrors({});
+                    setValidationIssues([]);
+                    setWizardStep(1);
+                    scrollToFormTop();
+                  }}
+                  className="btn bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs uppercase tracking-wider rounded-xl px-5 h-12 flex items-center gap-2"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back to Services</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextFromStep2}
+                  className="btn bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl px-7 h-12 border-none shadow-lg shadow-blue-500/25 flex items-center gap-2"
+                >
+                  <span>Next: Unit Specifications</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+                </div>
+              )}
+
+              {/* ======================================================= */}
+              {/* STEP 3: UNIT SPECIFICATIONS, TURNSTILE & SUBMIT         */}
+              {/* ======================================================= */}
+              {wizardStep === 3 && (
+                <div className="space-y-6 animate-in fade-in duration-200">
               {selectedItems.length === 0 ? (
                 <div className="p-8 rounded-3xl bg-slate-50/70 border-2 border-dashed border-slate-200 text-center space-y-2">
                   <Layers className="w-8 h-8 text-slate-300 mx-auto" />
@@ -1397,184 +1626,89 @@ export const PublicHome: React.FC = () => {
                     No Service Unit Selected Yet
                   </div>
                   <p className="text-xs text-slate-400 font-medium max-w-sm mx-auto">
-                    Please select one or more service units in Step 1 above to configure deliverables and specifications.
+                    Please go back to Step 1 to select one or more service units.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-5 bg-gradient-to-b from-blue-50/30 via-slate-50/20 to-white p-5 md:p-7 rounded-3xl border border-blue-100 shadow-xs">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-blue-100 gap-2">
+                <div className="space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
                     <div className="flex items-center gap-3">
                       <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-md shadow-blue-500/25">
-                        4
+                        3
                       </div>
                       <div>
                         <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                           <Layers className="w-3.5 h-3.5 text-blue-600" />
-                          Unit Deliverables & Requirements <span className="text-rose-500">*</span>
+                          Unit Deliverables &amp; Specifications <span className="text-rose-500">*</span>
                         </h2>
-                        <p className="text-[11px] text-slate-500 font-medium">Specify detailed instructions, deliverables, and technical parameters for each chosen team</p>
+                        <p className="text-[11px] text-slate-500 font-medium">Complete the deliverables and requirements for each selected team</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 px-2.5 py-1 rounded-full border border-blue-200">
-                        {selectedItems.length} {selectedItems.length === 1 ? 'Unit Selected' : 'Units Selected'}
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {selectedItems.filter(isUnitComplete).length} of {selectedItems.length} Ready
                       </span>
+                      <div className="w-20 bg-slate-200 h-2 rounded-full overflow-hidden">
+                        <div
+                          className="bg-emerald-500 h-full transition-all duration-300 rounded-full"
+                          style={{ width: `${(selectedItems.filter(isUnitComplete).length / selectedItems.length) * 100}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
 
-                    {/* Stepper Wizard Bar (shown when multiple units selected) */}
+                    {/* Color-Coded Unit Pill Tabs (shown when multiple units selected — avoids nested numbered steppers) */}
                     {selectedItems.length > 1 && (
-                      <div className="bg-slate-50/90 rounded-2xl p-4 md:p-5 border border-slate-200/80 overflow-hidden shadow-2xs">
-                        {/* Progress Header above Stepper */}
-                        {(() => {
-                          const curItem = selectedItems[activeUnitIndex] || selectedItems[0];
-                          const curVisual = curItem
-                            ? getServiceVisual(curItem.name, curItem.display_label, curItem.type === 'custom_service')
-                            : null;
-                          return (
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5 pb-2.5 border-b border-slate-200/60">
-                              <div className="flex items-center gap-2">
-                                <span className={`w-2 h-2 rounded-full animate-pulse ${curVisual?.dotBg || 'bg-blue-600'}`} />
-                                <span className="text-xs font-black text-slate-800 uppercase tracking-wider">
-                                  Step {activeUnitIndex + 1} of {selectedItems.length}:{' '}
-                                  <span className={curVisual?.accentText || 'text-blue-600'}>
-                                    {curItem?.display_label}
-                                  </span>
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-3">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[11px] font-bold text-slate-500">
-                                {selectedItems.filter(isUnitComplete).length} of {selectedItems.length} Units Ready
-                              </span>
-                              <div className="w-20 bg-slate-200 h-2 rounded-full overflow-hidden">
-                                <div
-                                  className="bg-emerald-500 h-full transition-all duration-300 rounded-full"
-                                  style={{ width: `${(selectedItems.filter(isUnitComplete).length / selectedItems.length) * 100}%` }}
-                                />
-                              </div>
-                            </div>
-
-                            {/* Optional quick scroll buttons if many units */}
-                            {selectedItems.length > 4 && (
-                              <div className="flex items-center gap-1 border-l border-slate-200 pl-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (stepperRailRef.current?.parentElement) {
-                                      stepperRailRef.current.parentElement.scrollBy({ left: -220, behavior: 'smooth' });
-                                    }
-                                  }}
-                                  className="btn btn-xs btn-circle bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 shadow-2xs"
-                                  title="Scroll Left"
-                                >
-                                  <ArrowLeft className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (stepperRailRef.current?.parentElement) {
-                                      stepperRailRef.current.parentElement.scrollBy({ left: 220, behavior: 'smooth' });
-                                    }
-                                  }}
-                                  className="btn btn-xs btn-circle bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 shadow-2xs"
-                                  title="Scroll Right"
-                                >
-                                  <ArrowRight className="w-3 h-3" />
-                                </button>
-                              </div>
-                            )}
-                              </div>
-                            </div>
+                      <div className="flex flex-wrap items-center gap-2 p-2.5 bg-slate-50/90 rounded-2xl border border-slate-200/80">
+                        {selectedItems.map((sItem, sIdx) => {
+                          const isCompleted = isUnitComplete(sItem);
+                          const isActive = sIdx === activeUnitIndex;
+                          const hasUnitErrors = validationIssues.some((iss) => iss.unitIdx === sIdx);
+                          const pillVisual = getServiceVisual(
+                            sItem.name,
+                            sItem.display_label,
+                            sItem.type === 'custom_service'
                           );
-                        })()}
+                          const PillIcon = pillVisual.Icon;
 
-                        {/* Responsive Stepper Trail (Scrolls cleanly inside container without negative offset) */}
-                        <div className="overflow-x-auto pb-3 pt-1 scrollbar-thin scrollbar-thumb-slate-300 w-full scroll-smooth">
-                          <div
-                            ref={stepperRailRef}
-                            className={`flex items-center shrink-0 px-4 min-w-max ${
-                              selectedItems.length <= 4 ? 'mx-auto justify-center' : 'justify-start'
-                            }`}
-                          >
-                            {selectedItems.map((sItem, sIdx) => {
-                              const isCompleted = isUnitComplete(sItem);
-                              const isActive = sIdx === activeUnitIndex;
-                              const hasUnitErrors = validationIssues.some((iss) => iss.unitIdx === sIdx);
-                              const stepVisual = getServiceVisual(
-                                sItem.name,
-                                sItem.display_label,
-                                sItem.type === 'custom_service'
-                              );
-
-                              return (
-                                <React.Fragment key={sItem.key}>
-                                  {/* Step Circle & Label */}
-                                  <div
-                                    onClick={() => setActiveUnitIndex(sIdx)}
-                                    className="flex flex-col items-center cursor-pointer group relative z-10 transition-all select-none shrink-0 w-20 md:w-24 text-center"
-                                  >
-                                    <div
-                                      className={`w-9 h-9 rounded-full flex items-center justify-center font-extrabold text-xs transition-all duration-200 ${
-                                        hasUnitErrors
-                                          ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 ring-4 ring-rose-100'
-                                          : isCompleted
-                                          ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/25 group-hover:bg-emerald-600'
-                                          : isActive
-                                          ? stepVisual.stepActiveCircle
-                                          : 'bg-white border-2 border-slate-200 text-slate-400 group-hover:border-slate-300 group-hover:text-slate-600'
-                                      }`}
-                                    >
-                                      {hasUnitErrors ? (
-                                        <span className="font-black text-sm">!</span>
-                                      ) : isCompleted ? (
-                                        <Check className="w-5 h-5 stroke-[2.5]" />
-                                      ) : (
-                                        <span>{sIdx + 1}</span>
-                                      )}
-                                    </div>
-                                    <span
-                                      className={`text-[10px] md:text-[11px] font-bold mt-1.5 px-1 truncate w-full transition-colors ${
-                                        hasUnitErrors
-                                          ? 'text-rose-600 font-extrabold'
-                                          : isActive
-                                          ? `${stepVisual.accentText} font-extrabold`
-                                          : isCompleted
-                                          ? 'text-emerald-700'
-                                          : 'text-slate-500 group-hover:text-slate-700'
-                                      }`}
-                                      title={sItem.display_label}
-                                    >
-                                      {sItem.display_label}
-                                    </span>
-                                    <span className="text-[9px] font-semibold mt-0.5">
-                                      {hasUnitErrors ? (
-                                        <span className="text-rose-600 font-bold">Needs info</span>
-                                      ) : isCompleted ? (
-                                        <span className="text-emerald-600">✓ Ready</span>
-                                      ) : isActive ? (
-                                        <span className={`${stepVisual.accentText} font-bold uppercase tracking-wider`}>Active</span>
-                                      ) : (
-                                        <span className="text-slate-400">Pending</span>
-                                      )}
-                                    </span>
-                                  </div>
-
-                                  {/* Connecting Line to next step */}
-                                  {sIdx < selectedItems.length - 1 && (
-                                    <div className="w-5 sm:w-8 md:w-10 h-0.5 relative -top-3.5 bg-slate-200 shrink-0 overflow-hidden rounded-full">
-                                      <div
-                                        className={`h-full transition-all duration-300 ${
-                                          isCompleted ? 'bg-emerald-500 w-full' : 'w-0'
-                                        }`}
-                                      />
-                                    </div>
-                                  )}
-                                </React.Fragment>
-                              );
-                            })}
-                          </div>
-                        </div>
+                          return (
+                            <button
+                              key={sItem.key}
+                              type="button"
+                              onClick={() => setActiveUnitIndex(sIdx)}
+                              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                                hasUnitErrors
+                                  ? 'bg-rose-50 border-rose-400 text-rose-700 ring-2 ring-rose-500/20'
+                                  : isActive
+                                  ? `${pillVisual.cardSelected} text-slate-900`
+                                  : isCompleted
+                                  ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800 hover:bg-emerald-50'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                              }`}
+                            >
+                              <span
+                                className={`w-5 h-5 rounded-lg flex items-center justify-center shrink-0 ${
+                                  hasUnitErrors
+                                    ? 'bg-rose-500 text-white'
+                                    : isCompleted
+                                    ? 'bg-emerald-500 text-white'
+                                    : isActive
+                                    ? pillVisual.iconSelected
+                                    : pillVisual.iconBg
+                                }`}
+                              >
+                                {hasUnitErrors ? (
+                                  <span className="text-[10px] font-black">!</span>
+                                ) : isCompleted ? (
+                                  <Check className="w-3 h-3 stroke-[3]" />
+                                ) : (
+                                  <PillIcon className="w-3 h-3" />
+                                )}
+                              </span>
+                              <span className="truncate max-w-[140px]">{sItem.display_label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
 
@@ -2314,28 +2448,44 @@ export const PublicHome: React.FC = () => {
                 </div>
               )}
 
-              {/* Sleek Gradient Submit Button */}
-              <button
-                type="submit"
-                disabled={loading}
-                className="btn btn-primary w-full h-14 normal-case text-base font-bold shadow-xl shadow-blue-500/25 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-700 hover:to-indigo-700 border-none text-white tracking-wider uppercase transition-all duration-200 hover:shadow-2xl hover:shadow-blue-500/35 hover:-translate-y-0.5 flex items-center justify-center gap-2.5"
-              >
-                {loading ? (
-                  <>
-                    <span className="loading loading-spinner loading-sm"></span>
-                    {uploadProgressText && <span className="text-xs font-bold normal-case">{uploadProgressText}</span>}
-                  </>
-                ) : (
-                  <>
-                    <Eye className="w-5 h-5" />
-                    <span>Review &amp; Submit Request</span>
-                  </>
-                )}
-              </button>
+              {/* Step 3 Footer Navigation + Sleek Gradient Submit Button */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWizardStep(2);
+                    scrollToFormTop();
+                  }}
+                  className="btn bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs uppercase tracking-wider rounded-2xl px-6 h-14 flex items-center justify-center gap-2 shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back to Details</span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="btn btn-primary flex-1 h-14 normal-case text-base font-bold shadow-xl shadow-blue-500/25 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-700 hover:to-indigo-700 border-none text-white tracking-wider uppercase transition-all duration-200 hover:shadow-2xl hover:shadow-blue-500/35 hover:-translate-y-0.5 flex items-center justify-center gap-2.5"
+                >
+                  {loading ? (
+                    <>
+                      <span className="loading loading-spinner loading-sm"></span>
+                      {uploadProgressText && <span className="text-xs font-bold normal-case">{uploadProgressText}</span>}
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-5 h-5" />
+                      <span>Review &amp; Submit Request</span>
+                    </>
+                  )}
+                </button>
+              </div>
 
               <p className="text-center text-xs text-slate-400 font-medium">
                 By submitting this form, you agree to our terms of service and privacy policy.
               </p>
+                </div>
+              )}
             </form>
           </div>
         </div>
@@ -2481,6 +2631,7 @@ export const PublicHome: React.FC = () => {
                           type="button"
                           disabled={loading}
                           onClick={() => {
+                            setWizardStep(3);
                             setActiveUnitIndex(idx);
                             setShowReviewModal(false);
                           }}
