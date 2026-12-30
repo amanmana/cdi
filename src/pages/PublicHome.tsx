@@ -333,7 +333,7 @@ export const PublicHome: React.FC = () => {
   const isUnitComplete = (item: SelectedServiceItem) => {
     const scopeData = unitScopes[item.key];
     if (!scopeData?.description || !scopeData.description.trim()) return false;
-    const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal');
+    const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal' && f.type !== 'divider');
     for (const field of publicFields) {
       if (field.required && !scopeData?.fields?.[field.id]) {
         return false;
@@ -360,7 +360,7 @@ export const PublicHome: React.FC = () => {
         setError(`Please specify the scope/deliverables description for [${item.display_label}].`);
         return;
       }
-      const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal');
+      const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal' && f.type !== 'divider');
       for (const field of publicFields) {
         if (field.required && !scopeData?.fields?.[field.id]) {
           setActiveUnitIndex(i);
@@ -1143,7 +1143,7 @@ export const PublicHome: React.FC = () => {
                     {(() => {
                       const item = selectedItems[activeUnitIndex] || selectedItems[0];
                       if (!item) return null;
-                      const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal');
+                      const publicFields = (item.form_schema || []).filter((f: any) => f.scope !== 'internal' && f.type !== 'divider');
                       const isCustom = item.type === 'custom_service';
 
                       return (
@@ -1220,7 +1220,25 @@ export const PublicHome: React.FC = () => {
                                     : typeof (field as any).options === 'string'
                                     ? (field as any).options.split(',').map((o: string) => o.trim()).filter(Boolean)
                                     : [];
-                                  const isWide = field.type === 'textarea' || field.type === 'radio' || field.type === 'checkbox' || field.type === 'file';
+                                  const isWide = field.type === 'textarea' || field.type === 'radio' || field.type === 'checkbox' || field.type === 'file' || field.type === 'divider';
+
+                                  if (field.type === 'divider') {
+                                    return (
+                                      <div key={field.id} className="md:col-span-2 pt-4 pb-1 first:pt-1">
+                                        <div className="flex items-center gap-2.5 pb-1.5 border-b border-slate-200/90">
+                                          <span className="w-1.5 h-4 rounded-full bg-blue-600 shrink-0" />
+                                          <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                                            {field.label}
+                                          </h4>
+                                        </div>
+                                        {field.placeholder && (
+                                          <p className="text-[11px] text-slate-500 font-medium mt-1 pl-4">
+                                            {field.placeholder}
+                                          </p>
+                                        )}
+                                      </div>
+                                    );
+                                  }
 
                                   return (
                                     <div key={field.id} className={`form-control ${isWide ? 'md:col-span-2' : ''}`}>
@@ -1924,7 +1942,7 @@ export const PublicHome: React.FC = () => {
                   const scopeObj = unitScopes[item.key];
                   const publicFields = (item.form_schema || []).filter((f: any) => (f?.scope || 'public') !== 'internal');
                   const textFields = publicFields.filter((f: any) => {
-                    if (f.type === 'file') return false;
+                    if (f.type === 'file' || f.type === 'divider') return false;
                     const val = scopeObj?.fields?.[f.id];
                     return val !== undefined && val !== null && String(val).trim() !== '';
                   });

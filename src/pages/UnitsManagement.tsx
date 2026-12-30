@@ -851,11 +851,11 @@ export const UnitsManagement: React.FC = () => {
       : 'internal';
 
     const newField: SchemaField = {
-      id: editingFieldIndex !== null ? schemaFields[editingFieldIndex].id : fieldId,
+      id: editingFieldIndex !== null ? schemaFields[editingFieldIndex].id : `${fieldId}${fieldType === 'divider' ? `_${Date.now().toString().slice(-4)}` : ''}`,
       label: fieldLabel.trim(),
       type: fieldType,
       options: parsedOptions,
-      required: fieldRequired,
+      required: fieldType === 'divider' ? false : fieldRequired,
       placeholder: fieldPlaceholder.trim() || undefined,
       scope: targetScope,
       ...(fieldType === 'file'
@@ -2146,6 +2146,7 @@ export const UnitsManagement: React.FC = () => {
                         <option value="radio">Radio Buttons (Single Choice)</option>
                         <option value="checkbox">Checkboxes (Multiple Choices)</option>
                         <option value="file">File Attachment (Upload to R2)</option>
+                        <option value="divider">Section Divider / Heading (Layout)</option>
                       </select>
                     </div>
 
@@ -2215,19 +2216,25 @@ export const UnitsManagement: React.FC = () => {
                       />
                     </div>
 
-                    {/* Mandatory Checkbox */}
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="checkbox"
-                        id="reqCheck"
-                        checked={fieldRequired}
-                        onChange={(e) => setFieldRequired(e.target.checked)}
-                        className="checkbox checkbox-primary checkbox-sm rounded-lg"
-                      />
-                      <label htmlFor="reqCheck" className="text-xs font-bold text-slate-700 cursor-pointer">
-                        Mandatory (Required Field)
-                      </label>
-                    </div>
+                    {/* Mandatory Checkbox (Hidden for Layout Dividers) */}
+                    {fieldType !== 'divider' ? (
+                      <div className="flex items-center gap-2 pt-1">
+                        <input
+                          type="checkbox"
+                          id="reqCheck"
+                          checked={fieldRequired}
+                          onChange={(e) => setFieldRequired(e.target.checked)}
+                          className="checkbox checkbox-primary checkbox-sm rounded-lg"
+                        />
+                        <label htmlFor="reqCheck" className="text-xs font-bold text-slate-700 cursor-pointer">
+                          Mandatory (Required Field)
+                        </label>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500 bg-white border border-slate-200 rounded-xl p-2.5 font-medium">
+                        Displays a clean horizontal divider line with a section title (Field Label) and optional subtitle (Helper Text) to group long forms neatly.
+                      </p>
+                    )}
 
                     {/* Intuitive Cross-Form Share Checkbox */}
                     <div className="p-3 bg-white rounded-xl border border-slate-200/80">
@@ -2446,6 +2453,16 @@ export const UnitsManagement: React.FC = () => {
 
                                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     {displayedFields.map(({ f }) => (
+                                      f.type === 'divider' ? (
+                                        <div key={f.id} className="md:col-span-2 pt-3 pb-1 border-b border-purple-200/80">
+                                          <div className="text-xs font-black text-purple-900 uppercase tracking-wider">
+                                            {f.label}
+                                          </div>
+                                          {f.placeholder && (
+                                            <p className="text-[11px] text-slate-500 font-medium mt-0.5">{f.placeholder}</p>
+                                          )}
+                                        </div>
+                                      ) : (
                                       <div key={f.id} className="space-y-1">
                                         <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
                                           {f.label}
@@ -2521,6 +2538,7 @@ export const UnitsManagement: React.FC = () => {
                                           />
                                         )}
                                       </div>
+                                      )
                                     ))}
                                   </div>
                                 </div>
@@ -2528,6 +2546,17 @@ export const UnitsManagement: React.FC = () => {
                                 /* Public Portal Style */
                                 <div className="space-y-4 bg-white p-5 rounded-xl border border-slate-200">
                                   {displayedFields.map(({ f }) => (
+                                    f.type === 'divider' ? (
+                                      <div key={f.id} className="pt-3 pb-1.5 border-b border-slate-200">
+                                        <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                                          <span className="w-1.5 h-4 rounded-full bg-blue-600 inline-block" />
+                                          <span>{f.label}</span>
+                                        </div>
+                                        {f.placeholder && (
+                                          <p className="text-[11px] text-slate-500 font-medium mt-0.5 pl-3.5">{f.placeholder}</p>
+                                        )}
+                                      </div>
+                                    ) : (
                                     <div key={f.id} className="space-y-1">
                                       <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
                                         {f.label}
@@ -2591,6 +2620,7 @@ export const UnitsManagement: React.FC = () => {
                                         />
                                       )}
                                     </div>
+                                    )
                                   ))}
                                 </div>
                               )}

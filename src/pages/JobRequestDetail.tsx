@@ -281,8 +281,10 @@ export const JobRequestDetail: React.FC = () => {
   const allDisplayFields = useMemo(() => {
     if (!activeSpecService) return [];
 
-    // 1. Map fields defined in the schema
-    const schemaMapped = currentServiceSchema.map((field: any) => {
+    // 1. Map fields defined in the schema (exclude layout-only dividers)
+    const schemaMapped = currentServiceSchema
+      .filter((field: any) => field.type !== 'divider')
+      .map((field: any) => {
       const matchedKey = Object.keys(specFields || {}).find(
         (k) => k.toLowerCase() === field.id.toLowerCase()
       );

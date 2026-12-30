@@ -2430,6 +2430,16 @@ export const JobRequestsList: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0.5">
                     {unitInternalFields.map((field: any) => (
+                      field.type === 'divider' ? (
+                        <div key={field.id} className="sm:col-span-2 pt-2 pb-1 border-b border-purple-200/80">
+                          <div className="text-[11px] font-black text-purple-900 uppercase tracking-wider">
+                            {field.label}
+                          </div>
+                          {field.placeholder && (
+                            <p className="text-[10px] text-slate-500 font-medium mt-0.5">{field.placeholder}</p>
+                          )}
+                        </div>
+                      ) : (
                       <div
                         key={field.id}
                         className={field.type === 'textarea' ? 'sm:col-span-2' : ''}
@@ -2533,7 +2543,7 @@ export const JobRequestsList: React.FC = () => {
                           </div>
                         )}
 
-                        {!['select', 'textarea', 'checkbox', 'radio', 'file'].includes(field.type) && (
+                        {!['select', 'textarea', 'checkbox', 'radio', 'file', 'divider'].includes(field.type) && (
                           <input
                             type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : field.type === 'time' ? 'time' : 'text'}
                             value={selfCustomFields[field.id] || ''}
@@ -2546,6 +2556,7 @@ export const JobRequestsList: React.FC = () => {
                           />
                         )}
                       </div>
+                      )
                     ))}
                   </div>
                 </div>
