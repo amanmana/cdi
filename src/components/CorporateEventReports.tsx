@@ -402,6 +402,7 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
     [...headlineDefs, ...extraDefs].forEach((d) => {
       quarterlyBuckets[d.key] = [0, 0, 0, 0];
     });
+    const dynamicCategoryLabels: Record<string, string> = {};
     const agreementQ: [number, number, number, number] = [0, 0, 0, 0];
     const agreementQLocal: [number, number, number, number] = [0, 0, 0, 0];
     const agreementQIntl: [number, number, number, number] = [0, 0, 0, 0];
@@ -462,7 +463,9 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
       // Deduplicate category hits per job so a single job doesn't double-count the same bucket
       const matchedKeys = new Set<string>();
       for (const cat of rawCategories) {
-        const cl = cat.toLowerCase();
+        const cleanCat = cat.trim();
+        if (!cleanCat) continue;
+        const cl = cleanCat.toLowerCase();
         if (cl.includes('national') || cl.includes('launching')) matchedKeys.add('national');
         else if (cl.includes('speaking')) matchedKeys.add('speaking');
         else if (cl.includes('visit') || cl.includes('meeting')) matchedKeys.add('visit');
@@ -471,6 +474,14 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
         else if (cl.includes('agreement') || cl.includes('mou') || cl.includes('moa')) matchedKeys.add('agreement');
         else if (cl.includes('seminar')) matchedKeys.add('seminar');
         else if (cl.includes('training') || cl.includes('workshop')) matchedKeys.add('training');
+        else {
+          const dynKey = `custom:${cl}`;
+          if (!quarterlyBuckets[dynKey]) {
+            quarterlyBuckets[dynKey] = [0, 0, 0, 0];
+            dynamicCategoryLabels[dynKey] = cleanCat;
+          }
+          matchedKeys.add(dynKey);
+        }
       }
 
       // Update quarterly table buckets (always full year for the Quarterly Performance Table)
@@ -527,7 +538,13 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
       isCoreHeadline: true,
     }));
 
-    const extraMetrics: CategoryMetric[] = extraDefs
+    const dynamicDefs = Object.entries(dynamicCategoryLabels).map(([key, label]) => ({
+      key,
+      label,
+      shortLabel: label,
+    }));
+
+    const extraMetrics: CategoryMetric[] = [...extraDefs, ...dynamicDefs]
       .map((d) => ({
         ...d,
         q: quarterlyBuckets[d.key],
@@ -1055,7 +1072,7 @@ export const CorporateEventReports: React.FC<CorporateEventReportsProps> = ({
               </div>
 
               <div className="space-y-3 bg-slate-50/70 border border-slate-200/70 rounded-2xl p-4 sm:p-5">
-                {[...viewData.headlineMetrics, ...viewData.extraMetrics].map((m) => {
+                {[...viewData.headlineMetrics, ...viewData.extraMetrics.filter((m) => m.total > 0)].map((m) => {
                   const pctWidth = Math.max(0, Math.round((m.total / maxBarValue) * 100));
                   return (
                     <div key={m.key} className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
