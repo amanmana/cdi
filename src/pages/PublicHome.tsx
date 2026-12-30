@@ -42,116 +42,128 @@ function getServiceVisual(name: string, displayLabel: string, isCustom: boolean)
   if (hay.includes('photo')) {
     return {
       Icon: Camera,
-      iconBg: 'bg-violet-100/90 text-violet-600 group-hover:bg-violet-600 group-hover:text-white',
+      iconBg: 'bg-violet-100 text-violet-600 group-hover:bg-violet-600 group-hover:text-white',
       iconSelected: 'bg-violet-600 text-white shadow-md shadow-violet-500/30',
-      cardSelected: 'bg-gradient-to-br from-violet-50/90 via-white to-purple-50/70 border-violet-500 ring-2 ring-violet-500/20 shadow-lg shadow-violet-500/10',
-      cardHover: 'hover:border-violet-300 hover:shadow-lg hover:shadow-violet-500/5',
+      cardIdle: 'bg-gradient-to-br from-violet-50/75 via-white to-purple-50/35 border-violet-200/70',
+      cardSelected: 'bg-gradient-to-br from-violet-100/80 via-violet-50/60 to-white border-violet-500 ring-2 ring-violet-500/25 shadow-lg shadow-violet-500/15',
+      cardHover: 'hover:border-violet-400 hover:shadow-lg hover:shadow-violet-500/10',
       checkBg: 'bg-violet-600 text-white border-violet-600',
-      badgeText: 'text-violet-700 bg-violet-50 border-violet-200/80',
+      badgeText: 'text-violet-700 bg-violet-100/80 border-violet-200',
     };
   }
   if (hay.includes('video') || hay.includes('film')) {
     return {
       Icon: Clapperboard,
-      iconBg: 'bg-fuchsia-100/90 text-fuchsia-600 group-hover:bg-fuchsia-600 group-hover:text-white',
+      iconBg: 'bg-fuchsia-100 text-fuchsia-600 group-hover:bg-fuchsia-600 group-hover:text-white',
       iconSelected: 'bg-fuchsia-600 text-white shadow-md shadow-fuchsia-500/30',
-      cardSelected: 'bg-gradient-to-br from-fuchsia-50/90 via-white to-pink-50/70 border-fuchsia-500 ring-2 ring-fuchsia-500/20 shadow-lg shadow-fuchsia-500/10',
-      cardHover: 'hover:border-fuchsia-300 hover:shadow-lg hover:shadow-fuchsia-500/5',
+      cardIdle: 'bg-gradient-to-br from-fuchsia-50/75 via-white to-pink-50/35 border-fuchsia-200/70',
+      cardSelected: 'bg-gradient-to-br from-fuchsia-100/80 via-fuchsia-50/60 to-white border-fuchsia-500 ring-2 ring-fuchsia-500/25 shadow-lg shadow-fuchsia-500/15',
+      cardHover: 'hover:border-fuchsia-400 hover:shadow-lg hover:shadow-fuchsia-500/10',
       checkBg: 'bg-fuchsia-600 text-white border-fuchsia-600',
-      badgeText: 'text-fuchsia-700 bg-fuchsia-50 border-fuchsia-200/80',
+      badgeText: 'text-fuchsia-700 bg-fuchsia-100/80 border-fuchsia-200',
     };
   }
   if (hay.includes('web')) {
     return {
       Icon: Globe,
-      iconBg: 'bg-blue-100/90 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
+      iconBg: 'bg-blue-100 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
       iconSelected: 'bg-blue-600 text-white shadow-md shadow-blue-500/30',
-      cardSelected: 'bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/70 border-blue-500 ring-2 ring-blue-500/20 shadow-lg shadow-blue-500/10',
-      cardHover: 'hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5',
+      cardIdle: 'bg-gradient-to-br from-blue-50/75 via-white to-indigo-50/35 border-blue-200/70',
+      cardSelected: 'bg-gradient-to-br from-blue-100/80 via-blue-50/60 to-white border-blue-500 ring-2 ring-blue-500/25 shadow-lg shadow-blue-500/15',
+      cardHover: 'hover:border-blue-400 hover:shadow-lg hover:shadow-blue-500/10',
       checkBg: 'bg-blue-600 text-white border-blue-600',
-      badgeText: 'text-blue-700 bg-blue-50 border-blue-200/80',
+      badgeText: 'text-blue-700 bg-blue-100/80 border-blue-200',
     };
   }
   if (hay.includes('rapid') || hay.includes('proto')) {
     return {
       Icon: Cpu,
-      iconBg: 'bg-teal-100/90 text-teal-600 group-hover:bg-teal-600 group-hover:text-white',
-      iconSelected: 'bg-teal-600 text-white shadow-md shadow-teal-500/30',
-      cardSelected: 'bg-gradient-to-br from-teal-50/90 via-white to-cyan-50/70 border-teal-500 ring-2 ring-teal-500/20 shadow-lg shadow-teal-500/10',
-      cardHover: 'hover:border-teal-300 hover:shadow-lg hover:shadow-teal-500/5',
-      checkBg: 'bg-teal-600 text-white border-teal-600',
-      badgeText: 'text-teal-700 bg-teal-50 border-teal-200/80',
+      iconBg: 'bg-cyan-100 text-cyan-700 group-hover:bg-cyan-600 group-hover:text-white',
+      iconSelected: 'bg-cyan-600 text-white shadow-md shadow-cyan-500/30',
+      cardIdle: 'bg-gradient-to-br from-cyan-50/75 via-white to-teal-50/35 border-cyan-200/70',
+      cardSelected: 'bg-gradient-to-br from-cyan-100/80 via-cyan-50/60 to-white border-cyan-500 ring-2 ring-cyan-500/25 shadow-lg shadow-cyan-500/15',
+      cardHover: 'hover:border-cyan-400 hover:shadow-lg hover:shadow-cyan-500/10',
+      checkBg: 'bg-cyan-600 text-white border-cyan-600',
+      badgeText: 'text-cyan-700 bg-cyan-100/80 border-cyan-200',
     };
   }
   if (hay.includes('3d') || hay.includes('model')) {
     return {
       Icon: Box,
-      iconBg: 'bg-sky-100/90 text-sky-600 group-hover:bg-sky-600 group-hover:text-white',
+      iconBg: 'bg-sky-100 text-sky-600 group-hover:bg-sky-600 group-hover:text-white',
       iconSelected: 'bg-sky-600 text-white shadow-md shadow-sky-500/30',
-      cardSelected: 'bg-gradient-to-br from-sky-50/90 via-white to-blue-50/70 border-sky-500 ring-2 ring-sky-500/20 shadow-lg shadow-sky-500/10',
-      cardHover: 'hover:border-sky-300 hover:shadow-lg hover:shadow-sky-500/5',
+      cardIdle: 'bg-gradient-to-br from-sky-50/75 via-white to-blue-50/35 border-sky-200/70',
+      cardSelected: 'bg-gradient-to-br from-sky-100/80 via-sky-50/60 to-white border-sky-500 ring-2 ring-sky-500/25 shadow-lg shadow-sky-500/15',
+      cardHover: 'hover:border-sky-400 hover:shadow-lg hover:shadow-sky-500/10',
       checkBg: 'bg-sky-600 text-white border-sky-600',
-      badgeText: 'text-sky-700 bg-sky-50 border-sky-200/80',
+      badgeText: 'text-sky-700 bg-sky-100/80 border-sky-200',
     };
   }
   if (hay.includes('graphic') || hay.includes('digital design')) {
     return {
       Icon: Palette,
-      iconBg: 'bg-indigo-100/90 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white',
+      iconBg: 'bg-indigo-100 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white',
       iconSelected: 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30',
-      cardSelected: 'bg-gradient-to-br from-indigo-50/90 via-white to-blue-50/70 border-indigo-500 ring-2 ring-indigo-500/20 shadow-lg shadow-indigo-500/10',
-      cardHover: 'hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-500/5',
+      cardIdle: 'bg-gradient-to-br from-indigo-50/75 via-white to-blue-50/35 border-indigo-200/70',
+      cardSelected: 'bg-gradient-to-br from-indigo-100/80 via-indigo-50/60 to-white border-indigo-500 ring-2 ring-indigo-500/25 shadow-lg shadow-indigo-500/15',
+      cardHover: 'hover:border-indigo-400 hover:shadow-lg hover:shadow-indigo-500/10',
       checkBg: 'bg-indigo-600 text-white border-indigo-600',
-      badgeText: 'text-indigo-700 bg-indigo-50 border-indigo-200/80',
-    };
-  }
-  if (hay.includes('content') || hay.includes('pr') || hay.includes('writer') || hay.includes('media')) {
-    return {
-      Icon: Megaphone,
-      iconBg: 'bg-amber-100/90 text-amber-600 group-hover:bg-amber-600 group-hover:text-white',
-      iconSelected: 'bg-amber-500 text-white shadow-md shadow-amber-500/30',
-      cardSelected: 'bg-gradient-to-br from-amber-50/90 via-white to-orange-50/70 border-amber-500 ring-2 ring-amber-500/20 shadow-lg shadow-amber-500/10',
-      cardHover: 'hover:border-amber-300 hover:shadow-lg hover:shadow-amber-500/5',
-      checkBg: 'bg-amber-500 text-white border-amber-500',
-      badgeText: 'text-amber-700 bg-amber-50 border-amber-200/80',
+      badgeText: 'text-indigo-700 bg-indigo-100/80 border-indigo-200',
     };
   }
   if (hay.includes('socmed') || hay.includes('social')) {
     return {
       Icon: Share2,
-      iconBg: 'bg-rose-100/90 text-rose-600 group-hover:bg-rose-600 group-hover:text-white',
+      iconBg: 'bg-rose-100 text-rose-600 group-hover:bg-rose-600 group-hover:text-white',
       iconSelected: 'bg-rose-600 text-white shadow-md shadow-rose-500/30',
-      cardSelected: 'bg-gradient-to-br from-rose-50/90 via-white to-pink-50/70 border-rose-500 ring-2 ring-rose-500/20 shadow-lg shadow-rose-500/10',
-      cardHover: 'hover:border-rose-300 hover:shadow-lg hover:shadow-rose-500/5',
+      cardIdle: 'bg-gradient-to-br from-rose-50/75 via-white to-pink-50/35 border-rose-200/70',
+      cardSelected: 'bg-gradient-to-br from-rose-100/80 via-rose-50/60 to-white border-rose-500 ring-2 ring-rose-500/25 shadow-lg shadow-rose-500/15',
+      cardHover: 'hover:border-rose-400 hover:shadow-lg hover:shadow-rose-500/10',
       checkBg: 'bg-rose-600 text-white border-rose-600',
-      badgeText: 'text-rose-700 bg-rose-50 border-rose-200/80',
+      badgeText: 'text-rose-700 bg-rose-100/80 border-rose-200',
+    };
+  }
+  if (hay.includes('content') || hay.includes('pr') || hay.includes('writer') || hay.includes('media')) {
+    return {
+      Icon: Megaphone,
+      iconBg: 'bg-amber-100 text-amber-600 group-hover:bg-amber-500 group-hover:text-white',
+      iconSelected: 'bg-amber-500 text-white shadow-md shadow-amber-500/30',
+      cardIdle: 'bg-gradient-to-br from-amber-50/75 via-white to-orange-50/35 border-amber-200/70',
+      cardSelected: 'bg-gradient-to-br from-amber-100/80 via-amber-50/60 to-white border-amber-500 ring-2 ring-amber-500/25 shadow-lg shadow-amber-500/15',
+      cardHover: 'hover:border-amber-400 hover:shadow-lg hover:shadow-amber-500/10',
+      checkBg: 'bg-amber-500 text-white border-amber-500',
+      badgeText: 'text-amber-700 bg-amber-100/80 border-amber-200',
     };
   }
   if (hay.includes('event')) {
     return {
       Icon: CalendarCheck,
-      iconBg: 'bg-emerald-100/90 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white',
+      iconBg: 'bg-emerald-100 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white',
       iconSelected: 'bg-emerald-600 text-white shadow-md shadow-emerald-500/30',
-      cardSelected: 'bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/70 border-emerald-500 ring-2 ring-emerald-500/20 shadow-lg shadow-emerald-500/10',
-      cardHover: 'hover:border-emerald-300 hover:shadow-lg hover:shadow-emerald-500/5',
+      cardIdle: 'bg-gradient-to-br from-emerald-50/75 via-white to-teal-50/35 border-emerald-200/70',
+      cardSelected: 'bg-gradient-to-br from-emerald-100/80 via-emerald-50/60 to-white border-emerald-500 ring-2 ring-emerald-500/25 shadow-lg shadow-emerald-500/15',
+      cardHover: 'hover:border-emerald-400 hover:shadow-lg hover:shadow-emerald-500/10',
       checkBg: 'bg-emerald-600 text-white border-emerald-600',
-      badgeText: 'text-emerald-700 bg-emerald-50 border-emerald-200/80',
+      badgeText: 'text-emerald-700 bg-emerald-100/80 border-emerald-200',
     };
   }
   return {
     Icon: isCustom ? Sparkles : Layers,
     iconBg: isCustom
-      ? 'bg-purple-100/90 text-purple-600 group-hover:bg-purple-600 group-hover:text-white'
-      : 'bg-blue-100/90 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
+      ? 'bg-purple-100 text-purple-600 group-hover:bg-purple-600 group-hover:text-white'
+      : 'bg-blue-100 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
     iconSelected: isCustom
       ? 'bg-purple-600 text-white shadow-md shadow-purple-500/30'
       : 'bg-blue-600 text-white shadow-md shadow-blue-500/30',
+    cardIdle: isCustom
+      ? 'bg-gradient-to-br from-purple-50/75 via-white to-indigo-50/35 border-purple-200/70'
+      : 'bg-gradient-to-br from-blue-50/75 via-white to-indigo-50/35 border-blue-200/70',
     cardSelected: isCustom
-      ? 'bg-gradient-to-br from-purple-50/90 via-white to-indigo-50/70 border-purple-500 ring-2 ring-purple-500/20 shadow-lg shadow-purple-500/10'
-      : 'bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/70 border-blue-500 ring-2 ring-blue-500/20 shadow-lg shadow-blue-500/10',
-    cardHover: isCustom ? 'hover:border-purple-300 hover:shadow-lg hover:shadow-purple-500/5' : 'hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5',
+      ? 'bg-gradient-to-br from-purple-100/80 via-purple-50/60 to-white border-purple-500 ring-2 ring-purple-500/25 shadow-lg shadow-purple-500/15'
+      : 'bg-gradient-to-br from-blue-100/80 via-blue-50/60 to-white border-blue-500 ring-2 ring-blue-500/25 shadow-lg shadow-blue-500/15',
+    cardHover: isCustom ? 'hover:border-purple-400 hover:shadow-lg hover:shadow-purple-500/10' : 'hover:border-blue-400 hover:shadow-lg hover:shadow-blue-500/10',
     checkBg: isCustom ? 'bg-purple-600 text-white border-purple-600' : 'bg-blue-600 text-white border-blue-600',
-    badgeText: isCustom ? 'text-purple-700 bg-purple-50 border-purple-200/80' : 'text-blue-700 bg-blue-50 border-blue-200/80',
+    badgeText: isCustom ? 'text-purple-700 bg-purple-100/80 border-purple-200' : 'text-blue-700 bg-blue-100/80 border-blue-200',
   };
 }
 
@@ -894,7 +906,7 @@ export const PublicHome: React.FC = () => {
                     const displayTitle = u.display_label || u.public_label || u.name;
                     const deptLabel = u.department_name || 'Corporate Services';
                     const subUnitLabel = u.public_label && u.public_label !== u.name ? u.name : null;
-                    const { Icon, iconBg, iconSelected, cardSelected, cardHover, checkBg, badgeText } = getServiceVisual(
+                    const { Icon, iconBg, iconSelected, cardIdle, cardSelected, cardHover, checkBg, badgeText } = getServiceVisual(
                       u.name,
                       displayTitle,
                       false
@@ -909,7 +921,7 @@ export const PublicHome: React.FC = () => {
                         className={`cci-service-card-glide p-4 rounded-2xl text-left transition-all duration-250 border flex flex-col justify-between gap-3.5 relative group cursor-pointer focus:outline-none focus:ring-4 focus:ring-blue-500/15 ${
                           isSelected
                             ? `${cardSelected} -translate-y-0.5`
-                            : `bg-white border-slate-200/90 ${cardHover} hover:-translate-y-0.5`
+                            : `${cardIdle} ${cardHover} hover:-translate-y-0.5`
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3 w-full">
@@ -964,7 +976,7 @@ export const PublicHome: React.FC = () => {
                     const displayTitle = s.display_label || s.name;
                     const deptLabel = s.department_name || 'Specialized Service';
                     const animIdx = units.length + sIdx;
-                    const { Icon, iconBg, iconSelected, cardSelected, cardHover, checkBg, badgeText } = getServiceVisual(
+                    const { Icon, iconBg, iconSelected, cardIdle, cardSelected, cardHover, checkBg, badgeText } = getServiceVisual(
                       s.name,
                       displayTitle,
                       true
@@ -979,7 +991,7 @@ export const PublicHome: React.FC = () => {
                         className={`cci-service-card-glide p-4 rounded-2xl text-left transition-all duration-250 border flex flex-col justify-between gap-3.5 relative group cursor-pointer focus:outline-none focus:ring-4 focus:ring-purple-500/15 ${
                           isSelected
                             ? `${cardSelected} -translate-y-0.5`
-                            : `bg-white border-slate-200/90 ${cardHover} hover:-translate-y-0.5`
+                            : `${cardIdle} ${cardHover} hover:-translate-y-0.5`
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3 w-full">
