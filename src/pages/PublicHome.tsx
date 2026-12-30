@@ -1223,18 +1223,21 @@ export const PublicHome: React.FC = () => {
                                   const isWide = field.type === 'textarea' || field.type === 'radio' || field.type === 'checkbox' || field.type === 'file' || field.type === 'divider';
 
                                   if (field.type === 'divider') {
+                                    const dividerTitle =
+                                      field.label && field.label.toLowerCase() !== 'divider'
+                                        ? field.label
+                                        : field.placeholder || '';
                                     return (
-                                      <div key={field.id} className="md:col-span-2 pt-4 pb-1 first:pt-1">
-                                        <div className="flex items-center gap-2.5 pb-1.5 border-b border-slate-200/90">
-                                          <span className="w-1.5 h-4 rounded-full bg-blue-600 shrink-0" />
-                                          <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">
-                                            {field.label}
-                                          </h4>
-                                        </div>
-                                        {field.placeholder && (
-                                          <p className="text-[11px] text-slate-500 font-medium mt-1 pl-4">
-                                            {field.placeholder}
-                                          </p>
+                                      <div key={field.id} className="md:col-span-2 pt-3 pb-1 first:pt-1">
+                                        {dividerTitle ? (
+                                          <div className="flex items-center gap-2.5 pb-1.5 border-b border-slate-200/90">
+                                            <span className="w-1.5 h-4 rounded-full bg-blue-600 shrink-0" />
+                                            <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                                              {dividerTitle}
+                                            </h4>
+                                          </div>
+                                        ) : (
+                                          <hr className="border-t border-slate-200 my-1.5" />
                                         )}
                                       </div>
                                     );

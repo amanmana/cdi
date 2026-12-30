@@ -834,8 +834,12 @@ export const UnitsManagement: React.FC = () => {
   };
 
   const handleAddField = () => {
-    if (!fieldLabel.trim()) return;
-    const fieldId = fieldLabel.toLowerCase().replace(/[^a-z0-9]/g, '_');
+    if (fieldType !== 'divider' && !fieldLabel.trim()) return;
+    const effectiveLabel =
+      fieldType === 'divider'
+        ? fieldPlaceholder.trim()
+        : fieldLabel.trim();
+    const fieldId = (effectiveLabel || 'divider').toLowerCase().replace(/[^a-z0-9]/g, '_');
     const isOptionsType = ['select', 'radio', 'checkbox'].includes(fieldType);
     const parsedOptions = isOptionsType ? fieldOptions.split(',').map((o) => o.trim()).filter(Boolean) : undefined;
 
@@ -852,11 +856,11 @@ export const UnitsManagement: React.FC = () => {
 
     const newField: SchemaField = {
       id: editingFieldIndex !== null ? schemaFields[editingFieldIndex].id : `${fieldId}${fieldType === 'divider' ? `_${Date.now().toString().slice(-4)}` : ''}`,
-      label: fieldLabel.trim(),
+      label: effectiveLabel,
       type: fieldType,
       options: parsedOptions,
       required: fieldType === 'divider' ? false : fieldRequired,
-      placeholder: fieldPlaceholder.trim() || undefined,
+      placeholder: fieldType === 'divider' ? undefined : (fieldPlaceholder.trim() || undefined),
       scope: targetScope,
       ...(fieldType === 'file'
         ? {
@@ -881,11 +885,20 @@ export const UnitsManagement: React.FC = () => {
   const handleEditField = (index: number) => {
     const field = schemaFields[index];
     if (!field) return;
-    setFieldLabel(field.label);
+    if (field.type === 'divider') {
+      const existingTitle =
+        field.label && field.label.toLowerCase() !== 'divider'
+          ? field.label
+          : field.placeholder || '';
+      setFieldLabel('');
+      setFieldPlaceholder(existingTitle);
+    } else {
+      setFieldLabel(field.label);
+      setFieldPlaceholder(field.placeholder || '');
+    }
     setFieldType(field.type);
     setFieldOptions(field.options ? field.options.join(', ') : '');
     setFieldRequired(field.required);
-    setFieldPlaceholder(field.placeholder || '');
     setFieldAcceptCategory(field.accept_category || 'all');
     setFieldMaxFiles(field.max_files || 3);
     setShareWithOtherForm(field.scope === 'both');
@@ -2111,22 +2124,24 @@ export const UnitsManagement: React.FC = () => {
                         : '✨ Add Field to Staff Task Form'}
                     </h3>
 
-                    <div>
-                      <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
-                        Field Label *
-                      </label>
-                      <input
-                        type="text"
-                        placeholder={
-                          builderTab === 'public'
-                            ? 'e.g. Artwork Dimension (cm), Target Audience'
-                            : 'e.g. Content Pillar, Campaign Tag, Asset Format'
-                        }
-                        value={fieldLabel}
-                        onChange={(e) => setFieldLabel(e.target.value)}
-                        className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-semibold focus:border-blue-500"
-                      />
-                    </div>
+                    {fieldType !== 'divider' && (
+                      <div>
+                        <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
+                          Field Label *
+                        </label>
+                        <input
+                          type="text"
+                          placeholder={
+                            builderTab === 'public'
+                              ? 'e.g. Artwork Dimension (cm), Target Audience'
+                              : 'e.g. Content Pillar, Campaign Tag, Asset Format'
+                          }
+                          value={fieldLabel}
+                          onChange={(e) => setFieldLabel(e.target.value)}
+                          className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-semibold focus:border-blue-500"
+                        />
+                      </div>
+                    )}
 
                     <div>
                       <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
@@ -2205,11 +2220,15 @@ export const UnitsManagement: React.FC = () => {
 
                     <div>
                       <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
-                        Placeholder / Helper Text
+                        {fieldType === 'divider' ? 'Divider Title (Optional)' : 'Placeholder / Helper Text'}
                       </label>
                       <input
                         type="text"
-                        placeholder="e.g. 1920×1080 px or Select category..."
+                        placeholder={
+                          fieldType === 'divider'
+                            ? 'e.g. Event Schedule & Venue (leave blank for line only)'
+                            : 'e.g. 1920×1080 px or Select category...'
+                        }
                         value={fieldPlaceholder}
                         onChange={(e) => setFieldPlaceholder(e.target.value)}
                         className="input input-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-medium"
@@ -2232,7 +2251,7 @@ export const UnitsManagement: React.FC = () => {
                       </div>
                     ) : (
                       <p className="text-[11px] text-slate-500 bg-white border border-slate-200 rounded-xl p-2.5 font-medium">
-                        Displays a clean horizontal divider line with a section title (Field Label) and optional subtitle (Helper Text) to group long forms neatly.
+                        Displays a clean horizontal divider line (with an optional section title above) to group long forms neatly.
                       </p>
                     )}
 
@@ -2453,16 +2472,18 @@ export const UnitsManagement: React.FC = () => {
 
                                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     {displayedFields.map(({ f }) => (
-                                      f.type === 'divider' ? (
-                                        <div key={f.id} className="md:col-span-2 pt-3 pb-1 border-b border-purple-200/80">
-                                          <div className="text-xs font-black text-purple-900 uppercase tracking-wider">
-                                            {f.label}
+                                      f.type === 'divider' ? (() => {
+                                        const divTitle = f.label && f.label.toLowerCase() !== 'divider' ? f.label : (f.placeholder || '');
+                                        return (
+                                          <div key={f.id} className="md:col-span-2 pt-3 pb-1 border-b border-purple-200/80">
+                                            {divTitle && (
+                                              <div className="text-xs font-black text-purple-900 uppercase tracking-wider">
+                                                {divTitle}
+                                              </div>
+                                            )}
                                           </div>
-                                          {f.placeholder && (
-                                            <p className="text-[11px] text-slate-500 font-medium mt-0.5">{f.placeholder}</p>
-                                          )}
-                                        </div>
-                                      ) : (
+                                        );
+                                      })() : (
                                       <div key={f.id} className="space-y-1">
                                         <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
                                           {f.label}
@@ -2546,17 +2567,21 @@ export const UnitsManagement: React.FC = () => {
                                 /* Public Portal Style */
                                 <div className="space-y-4 bg-white p-5 rounded-xl border border-slate-200">
                                   {displayedFields.map(({ f }) => (
-                                    f.type === 'divider' ? (
-                                      <div key={f.id} className="pt-3 pb-1.5 border-b border-slate-200">
-                                        <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                                          <span className="w-1.5 h-4 rounded-full bg-blue-600 inline-block" />
-                                          <span>{f.label}</span>
+                                    f.type === 'divider' ? (() => {
+                                      const divTitle = f.label && f.label.toLowerCase() !== 'divider' ? f.label : (f.placeholder || '');
+                                      return (
+                                        <div key={f.id} className={divTitle ? 'pt-3 pb-1.5 border-b border-slate-200' : 'py-2'}>
+                                          {divTitle ? (
+                                            <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                                              <span className="w-1.5 h-4 rounded-full bg-blue-600 inline-block" />
+                                              <span>{divTitle}</span>
+                                            </div>
+                                          ) : (
+                                            <hr className="border-t border-slate-200" />
+                                          )}
                                         </div>
-                                        {f.placeholder && (
-                                          <p className="text-[11px] text-slate-500 font-medium mt-0.5 pl-3.5">{f.placeholder}</p>
-                                        )}
-                                      </div>
-                                    ) : (
+                                      );
+                                    })() : (
                                     <div key={f.id} className="space-y-1">
                                       <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
                                         {f.label}
