@@ -1321,7 +1321,7 @@ export const PublicHome: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {user && user.role !== 'client' && (
+                    {user && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1344,7 +1344,7 @@ export const PublicHome: React.FC = () => {
                           }
                         }}
                         className="btn btn-xs bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg font-bold text-[11px] normal-case"
-                        title="Auto-fill with my logged in CDI account details"
+                        title="Auto-fill with my logged-in account details"
                       >
                         Fill My Details
                       </button>
