@@ -2604,183 +2604,211 @@ export const UnitsManagement: React.FC = () => {
                                     </span>
                                   </div>
 
-                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    {displayedFields.map(({ f }) => (
-                                      f.type === 'divider' ? (() => {
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pointer-events-none select-none">
+                                    {displayedFields.map(({ f }) => {
+                                      const isWide =
+                                        f.type === 'textarea' ||
+                                        f.type === 'radio' ||
+                                        f.type === 'checkbox' ||
+                                        f.type === 'file' ||
+                                        f.type === 'divider';
+
+                                      if (f.type === 'divider') {
                                         const divTitle = f.label && f.label.toLowerCase() !== 'divider' ? f.label : (f.placeholder || '');
                                         return (
-                                          <div key={f.id} className="md:col-span-2 pt-3 pb-1 border-b border-purple-200/80">
-                                            {divTitle && (
-                                              <div className="text-xs font-black text-purple-900 uppercase tracking-wider">
-                                                {divTitle}
+                                          <div key={f.id} className="md:col-span-2 pt-3 pb-1 first:pt-1">
+                                            {divTitle ? (
+                                              <div className="flex items-center gap-2.5 pb-1.5 border-b border-purple-200/80">
+                                                <span className="w-1.5 h-4 rounded-full bg-purple-600 shrink-0" />
+                                                <h4 className="text-xs font-black text-purple-900 uppercase tracking-wider">
+                                                  {divTitle}
+                                                </h4>
                                               </div>
+                                            ) : (
+                                              <hr className="border-t border-purple-200/80 my-1.5" />
                                             )}
                                           </div>
                                         );
-                                      })() : (
-                                      <div key={f.id} className="space-y-1">
-                                        <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                                          {f.label}
-                                          {f.required && <span className="text-rose-500">*</span>}
-                                        </label>
-                                        {f.type === 'textarea' ? (
-                                          <textarea
-                                            placeholder={f.placeholder || ''}
-                                            disabled
-                                            rows={2}
-                                            className="textarea textarea-bordered w-full text-xs rounded-xl bg-white border-purple-200"
-                                          />
-                                        ) : f.type === 'select' ? (
-                                          <select
-                                            disabled
-                                            className="select select-bordered w-full text-xs rounded-xl bg-white border-purple-200 h-9 font-medium"
-                                          >
-                                            <option>{f.placeholder || '-- Select an option --'}</option>
-                                            {f.options?.map((opt, i) => (
-                                              <option key={i}>{opt}</option>
-                                            ))}
-                                          </select>
-                                        ) : f.type === 'radio' ? (
-                                          <div className="flex flex-wrap gap-3 pt-1">
-                                            {f.options?.map((opt, i) => (
-                                              <label key={i} className="flex items-center gap-1.5 text-xs text-slate-600">
-                                                <input type="radio" disabled name={f.id} className="radio radio-xs radio-primary" />
-                                                {opt}
-                                              </label>
-                                            ))}
-                                          </div>
-                                        ) : f.type === 'file' ? (
-                                        <div className="p-4 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 text-center space-y-1">
-                                          <div className="text-xs font-bold text-slate-600">
-                                            📎 {f.placeholder || 'Click or drop reference files here'}
-                                          </div>
-                                          <div className="text-[10px] text-slate-400">
-                                            {f.accept_category === 'images'
-                                              ? 'JPG, PNG, WebP (≤2MB, auto-compressed)'
-                                              : f.accept_category === 'documents'
-                                              ? 'PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV (≤5MB)'
-                                              : 'Images ≤2MB (auto-compressed) • Docs ≤5MB'}{' '}
-                                            • Up to {f.max_files || 3} {(f.max_files || 3) === 1 ? 'file' : 'files'}
-                                          </div>
-                                        </div>
-                                      ) : f.type === 'checkbox' ? (
-                                          <div className="flex flex-wrap gap-2 pt-1">
-                                            {f.options?.map((opt, i) => (
-                                              <span key={i} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-purple-200 bg-white text-[11px] font-semibold text-slate-700">
-                                                <input type="checkbox" disabled className="checkbox checkbox-xs checkbox-primary" />
-                                                {opt}
-                                              </span>
-                                            ))}
-                                          </div>
-                                        ) : f.type === 'file' ? (
-                                          <div className="p-3 rounded-xl border border-dashed border-purple-300 bg-white text-center space-y-1">
-                                            <div className="text-[11px] font-bold text-purple-700">📎 Click or Drop Files to Upload</div>
-                                            <div className="text-[10px] text-slate-400">
-                                              {f.accept_category === 'images'
-                                                ? 'Images (JPG, PNG, WebP ≤2MB)'
-                                                : f.accept_category === 'documents'
-                                                ? 'Documents (PDF, Office, TXT, CSV ≤5MB)'
-                                                : 'Images ≤2MB • Docs ≤5MB'}{' '}
-                                              • Max {f.max_files || 3} {(f.max_files || 3) === 1 ? 'file' : 'files'}
-                                            </div>
-                                          </div>
-                                        ) : (
-                                          <input
-                                            type={f.type}
-                                            placeholder={f.placeholder || ''}
-                                            disabled
-                                            className="input input-bordered w-full text-xs rounded-xl bg-white border-purple-200 h-9 font-medium"
-                                          />
-                                        )}
-                                      </div>
-                                      )
-                                    ))}
-                                  </div>
-                                </div>
-                              ) : (
-                                /* Public Portal Style */
-                                <div className="space-y-4 bg-white p-5 rounded-xl border border-slate-200">
-                                  {displayedFields.map(({ f }) => (
-                                    f.type === 'divider' ? (() => {
-                                      const divTitle = f.label && f.label.toLowerCase() !== 'divider' ? f.label : (f.placeholder || '');
+                                      }
+
                                       return (
-                                        <div key={f.id} className={divTitle ? 'pt-3 pb-1.5 border-b border-slate-200' : 'py-2'}>
-                                          {divTitle ? (
-                                            <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                                              <span className="w-1.5 h-4 rounded-full bg-blue-600 inline-block" />
-                                              <span>{divTitle}</span>
+                                        <div key={f.id} className={`space-y-1 ${isWide ? 'md:col-span-2' : ''}`}>
+                                          <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                                            {f.label}
+                                            {f.required && <span className="text-rose-500">*</span>}
+                                          </label>
+                                          {f.type === 'textarea' ? (
+                                            <textarea
+                                              placeholder={f.placeholder || `Enter ${f.label}...`}
+                                              readOnly
+                                              tabIndex={-1}
+                                              rows={2}
+                                              className="textarea textarea-bordered w-full text-xs rounded-xl bg-white border-purple-200 p-3 font-medium"
+                                            />
+                                          ) : f.type === 'select' ? (
+                                            <select
+                                              tabIndex={-1}
+                                              defaultValue=""
+                                              className="select select-bordered select-sm w-full text-xs rounded-xl bg-white border-purple-200 h-11 font-medium text-slate-500"
+                                            >
+                                              <option value="">-- {f.placeholder || `Select ${f.label}`} --</option>
+                                              {f.options?.map((opt, i) => (
+                                                <option key={i} value={opt}>{opt}</option>
+                                              ))}
+                                            </select>
+                                          ) : f.type === 'radio' ? (
+                                            <div className="flex flex-wrap gap-2.5 pt-1">
+                                              {f.options?.map((opt, i) => (
+                                                <label key={i} className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-purple-200 bg-white text-xs font-semibold text-slate-700 shadow-2xs">
+                                                  <input type="radio" readOnly tabIndex={-1} name={`preview_int_${f.id}`} className="radio radio-xs radio-primary" />
+                                                  <span>{opt}</span>
+                                                </label>
+                                              ))}
+                                            </div>
+                                          ) : f.type === 'checkbox' ? (
+                                            <div className="flex flex-wrap gap-2.5 pt-1">
+                                              {f.options?.map((opt, i) => (
+                                                <label key={i} className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-purple-200 bg-white text-xs font-semibold text-slate-700 shadow-2xs">
+                                                  <input type="checkbox" readOnly tabIndex={-1} className="checkbox checkbox-xs checkbox-primary rounded" />
+                                                  <span>{opt}</span>
+                                                </label>
+                                              ))}
+                                            </div>
+                                          ) : f.type === 'file' ? (
+                                            <div className="p-3.5 rounded-xl border-2 border-dashed border-purple-300 bg-white text-center space-y-1">
+                                              <div className="text-xs font-bold text-purple-700">📎 {f.placeholder || 'Click or Drop Files to Upload'}</div>
+                                              <div className="text-[10px] text-slate-400">
+                                                {f.accept_category === 'images'
+                                                  ? 'Images (JPG, PNG, WebP ≤2MB)'
+                                                  : f.accept_category === 'documents'
+                                                  ? 'Documents (PDF, Office, TXT, CSV ≤5MB)'
+                                                  : 'Images ≤2MB • Docs ≤5MB'}{' '}
+                                                • Max {f.max_files || 3} {(f.max_files || 3) === 1 ? 'file' : 'files'}
+                                              </div>
                                             </div>
                                           ) : (
-                                            <hr className="border-t border-slate-200" />
+                                            <input
+                                              type={f.type}
+                                              placeholder={f.placeholder || (f.type === 'number' ? '0' : `Enter ${f.label}...`)}
+                                              readOnly
+                                              tabIndex={-1}
+                                              className="input input-bordered input-sm w-full text-xs rounded-xl bg-white border-purple-200 h-11 font-medium text-slate-700"
+                                            />
                                           )}
                                         </div>
                                       );
-                                    })() : (
-                                    <div key={f.id} className="space-y-1">
-                                      <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                                        {f.label}
-                                        {f.required && <span className="text-rose-500">*</span>}
-                                      </label>
-                                      {f.type === 'textarea' ? (
-                                        <textarea
-                                          placeholder={f.placeholder || ''}
-                                          disabled
-                                          rows={2}
-                                          className="textarea textarea-bordered w-full text-xs rounded-xl bg-slate-50 border-slate-200"
-                                        />
-                                      ) : f.type === 'select' ? (
-                                        <select
-                                          disabled
-                                          className="select select-bordered w-full text-xs rounded-xl bg-slate-50 border-slate-200 h-9"
-                                        >
-                                          <option>{f.placeholder || '-- Select an option --'}</option>
-                                          {f.options?.map((opt, i) => (
-                                            <option key={i}>{opt}</option>
-                                          ))}
-                                        </select>
-                                      ) : f.type === 'radio' ? (
-                                        <div className="flex flex-wrap gap-3 pt-1">
-                                          {f.options?.map((opt, i) => (
-                                            <label key={i} className="flex items-center gap-1.5 text-xs text-slate-600">
-                                              <input type="radio" disabled name={f.id} className="radio radio-xs" />
-                                              {opt}
-                                            </label>
-                                          ))}
-                                        </div>
-                                      ) : f.type === 'file' ? (
-                                        <div className="p-4 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 text-center space-y-1">
-                                          <div className="text-xs font-bold text-slate-600">
-                                            📎 {f.placeholder || 'Click or drop reference files here'}
+                                    })}
+                                  </div>
+                                </div>
+                              ) : (
+                                /* Public Portal Style (1:1 WYSIWYG match with PublicHome.tsx) */
+                                <div className="bg-slate-50/60 p-5 md:p-6 rounded-2xl border border-slate-200/90 space-y-3 pointer-events-none select-none">
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                                    Required Specifications ({displayedFields.filter(({ f }) => f.type !== 'divider').length})
+                                  </span>
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                                    {displayedFields.map(({ f }) => {
+                                      const isWide =
+                                        f.type === 'textarea' ||
+                                        f.type === 'radio' ||
+                                        f.type === 'checkbox' ||
+                                        f.type === 'file' ||
+                                        f.type === 'divider';
+
+                                      if (f.type === 'divider') {
+                                        const divTitle = f.label && f.label.toLowerCase() !== 'divider' ? f.label : (f.placeholder || '');
+                                        return (
+                                          <div key={f.id} className="md:col-span-2 pt-3 pb-1 first:pt-1">
+                                            {divTitle ? (
+                                              <div className="flex items-center gap-2.5 pb-1.5 border-b border-slate-200/90">
+                                                <span className="w-1.5 h-4 rounded-full bg-blue-600 shrink-0" />
+                                                <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                                                  {divTitle}
+                                                </h4>
+                                              </div>
+                                            ) : (
+                                              <hr className="border-t border-slate-200 my-1.5" />
+                                            )}
                                           </div>
-                                          <div className="text-[10px] text-slate-400">
-                                            {f.accept_category === 'images'
-                                              ? 'JPG, PNG, WebP (≤2MB, auto-compressed)'
-                                              : f.accept_category === 'documents'
-                                              ? 'PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV (≤5MB)'
-                                              : 'Images ≤2MB (auto-compressed) • Docs ≤5MB'}{' '}
-                                            • Up to {f.max_files || 3} {(f.max_files || 3) === 1 ? 'file' : 'files'}
-                                          </div>
+                                        );
+                                      }
+
+                                      return (
+                                        <div key={f.id} className={`form-control ${isWide ? 'md:col-span-2' : ''}`}>
+                                          <label className="label pt-0 pb-1">
+                                            <span className="label-text font-bold text-slate-700 text-xs">
+                                              {f.label} {f.required && <span className="text-rose-500">*</span>}
+                                            </span>
+                                          </label>
+                                          {f.type === 'textarea' ? (
+                                            <textarea
+                                              placeholder={f.placeholder || `Enter ${f.label}...`}
+                                              readOnly
+                                              tabIndex={-1}
+                                              className="textarea textarea-bordered bg-white border-slate-200 rounded-xl w-full h-20 text-xs font-medium p-3"
+                                            />
+                                          ) : f.type === 'select' ? (
+                                            <select
+                                              tabIndex={-1}
+                                              defaultValue=""
+                                              className="select select-bordered select-sm bg-white border-slate-200 rounded-xl w-full h-11 text-xs font-medium text-slate-500"
+                                            >
+                                              <option value="">-- {f.placeholder || `Select ${f.label}`} --</option>
+                                              {f.options?.map((opt, i) => (
+                                                <option key={i} value={opt}>{opt}</option>
+                                              ))}
+                                            </select>
+                                          ) : f.type === 'radio' ? (
+                                            <div className="flex flex-wrap gap-2.5 pt-1">
+                                              {f.options?.map((opt, i) => (
+                                                <label
+                                                  key={i}
+                                                  className="flex items-center gap-2 px-3.5 py-2 rounded-xl border bg-white border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs"
+                                                >
+                                                  <input type="radio" readOnly tabIndex={-1} name={`preview_pub_${f.id}`} className="radio radio-primary radio-xs" />
+                                                  <span>{opt}</span>
+                                                </label>
+                                              ))}
+                                            </div>
+                                          ) : f.type === 'checkbox' ? (
+                                            <div className="flex flex-wrap gap-2.5 pt-1">
+                                              {f.options?.map((opt, i) => (
+                                                <label
+                                                  key={i}
+                                                  className="flex items-center gap-2 px-3.5 py-2 rounded-xl border bg-white border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs"
+                                                >
+                                                  <input type="checkbox" readOnly tabIndex={-1} className="checkbox checkbox-primary checkbox-xs rounded" />
+                                                  <span>{opt}</span>
+                                                </label>
+                                              ))}
+                                            </div>
+                                          ) : f.type === 'file' ? (
+                                            <div className="p-4 rounded-xl border-2 border-dashed border-slate-200 bg-white text-center space-y-1">
+                                              <div className="text-xs font-bold text-slate-600">
+                                                📎 {f.placeholder || 'Click or drop reference files here'}
+                                              </div>
+                                              <div className="text-[10px] text-slate-400">
+                                                {f.accept_category === 'images'
+                                                  ? 'JPG, PNG, WebP (≤2MB, auto-compressed)'
+                                                  : f.accept_category === 'documents'
+                                                  ? 'PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, CSV (≤5MB)'
+                                                  : 'Images ≤2MB (auto-compressed) • Docs ≤5MB'}{' '}
+                                                • Up to {f.max_files || 3} {(f.max_files || 3) === 1 ? 'file' : 'files'}
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <input
+                                              type={f.type}
+                                              placeholder={f.placeholder || (f.type === 'number' ? '0' : `Enter ${f.label}...`)}
+                                              readOnly
+                                              tabIndex={-1}
+                                              className="input input-bordered input-sm bg-white border-slate-200 rounded-xl w-full h-11 text-xs font-medium text-slate-700"
+                                            />
+                                          )}
                                         </div>
-                                      ) : f.type === 'checkbox' ? (
-                                        <div className="flex flex-wrap gap-3 pt-1">
-                                          {f.options?.map((opt, i) => (
-                                            <label key={i} className="flex items-center gap-1.5 text-xs text-slate-600">
-                                              <input type="checkbox" disabled className="checkbox checkbox-xs" />
-                                              {opt}
-                                            </label>
-                                          ))}
-                                        </div>
-                                      ) : (
-                                        <input
-                                          type={f.type}
-                                          placeholder={f.placeholder || ''}
-                                          disabled
-                                          className="input input-bordered w-full text-xs rounded-xl bg-slate-50 border-slate-200 h-9"
-                                        />
-                                      )}
-                                    </div>
-                                    )
-                                  ))}
+                                      );
+                                    })}
+                                  </div>
                                 </div>
                               )}
                             </div>
