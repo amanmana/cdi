@@ -1320,13 +1320,19 @@ export const PublicHome: React.FC = () => {
                     </div>
                   </div>
 
-                  {user && user.role !== 'client' && (
-                    <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2">
+                    {user && user.role !== 'client' && (
                       <button
                         type="button"
                         onClick={() => {
-                          if (user.name) setClientName(user.name);
-                          if (user.email) setClientEmail(user.email);
+                          if (user.name) {
+                            setClientName(user.name);
+                            clearFieldError('clientName');
+                          }
+                          if (user.email) {
+                            setClientEmail(user.email);
+                            clearFieldError('clientEmail');
+                          }
                           if (user.company || user.department) {
                             setOrgSelection({
                               company: user.company || '',
@@ -1334,6 +1340,7 @@ export const PublicHome: React.FC = () => {
                               division: user.division || '',
                               department: user.department || '',
                             });
+                            clearFieldError('org');
                           }
                         }}
                         className="btn btn-xs bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg font-bold text-[11px] normal-case"
@@ -1341,21 +1348,26 @@ export const PublicHome: React.FC = () => {
                       >
                         Fill My Details
                       </button>
-                      {(clientName || clientEmail || orgSelection.department) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setClientName('');
-                            setClientEmail('');
-                            setOrgSelection({ company: '', sector: '', division: '', department: '' });
-                          }}
-                          className="btn btn-xs btn-ghost text-slate-400 hover:text-slate-600 text-[11px] font-bold"
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </div>
-                  )}
+                    )}
+                    {(clientName || clientEmail || orgSelection.department || title || deadline || description) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClientName('');
+                          setClientEmail('');
+                          setOrgSelection({ company: '', sector: '', division: '', department: '' });
+                          setTitle('');
+                          setDeadline('');
+                          setDescription('');
+                          ['clientName', 'clientEmail', 'org', 'title', 'deadline'].forEach(clearFieldError);
+                        }}
+                        className="btn btn-xs btn-ghost text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-[11px] font-bold"
+                        title="Clear all fields in Request & Applicant Details"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
