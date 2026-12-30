@@ -108,28 +108,32 @@ export const Sidebar: React.FC = () => {
           </li>
         ))}
 
-        {/* View Public Site Link matching Image 4 */}
-        <li className="pt-4 mt-4 border-t border-slate-100">
-          <Link
-            to="/"
-            className="flex items-center gap-3 px-4 py-3 rounded-2xl font-bold text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-all"
-          >
-            <Globe className="w-5 h-5" />
-            <span>View Public Site</span>
-          </Link>
-        </li>
-        <li>
-          <Link
-            to="/changelogs"
-            className="flex items-center gap-3 px-4 py-3 rounded-2xl font-bold text-sm text-slate-500 hover:bg-slate-50 hover:text-blue-600 transition-all"
-          >
-            <GitBranch className="w-5 h-5 text-slate-400" />
-            <span>Changelogs</span>
-            <span className="ml-auto text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100">
-              v1.18.0
-            </span>
-          </Link>
-        </li>
+        {/* View Public Site & Changelogs Links (Hidden for Client role) */}
+        {user?.role !== 'client' && (
+          <>
+            <li className="pt-4 mt-4 border-t border-slate-100">
+              <Link
+                to="/"
+                className="flex items-center gap-3 px-4 py-3 rounded-2xl font-bold text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-all"
+              >
+                <Globe className="w-5 h-5" />
+                <span>View Public Site</span>
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/changelogs"
+                className="flex items-center gap-3 px-4 py-3 rounded-2xl font-bold text-sm text-slate-500 hover:bg-slate-50 hover:text-blue-600 transition-all"
+              >
+                <GitBranch className="w-5 h-5 text-slate-400" />
+                <span>Changelogs</span>
+                <span className="ml-auto text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100">
+                  v1.18.0
+                </span>
+              </Link>
+            </li>
+          </>
+        )}
       </ul>
     </aside>
   );

@@ -576,16 +576,18 @@ export const Navbar: React.FC = () => {
                   General Links
                 </div>
                 <ul className="space-y-1">
-                  <li>
-                    <Link
-                      to="/"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-bold text-xs text-slate-600 hover:bg-slate-100 hover:text-blue-600 transition-all"
-                    >
-                      <Globe className="w-5 h-5 text-slate-400" />
-                      <span>View Public Site</span>
-                    </Link>
-                  </li>
+                  {user?.role !== 'client' && (
+                    <li>
+                      <Link
+                        to="/"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-bold text-xs text-slate-600 hover:bg-slate-100 hover:text-blue-600 transition-all"
+                      >
+                        <Globe className="w-5 h-5 text-slate-400" />
+                        <span>View Public Site</span>
+                      </Link>
+                    </li>
+                  )}
                   <li>
                     <Link
                       to="/track"
@@ -596,21 +598,23 @@ export const Navbar: React.FC = () => {
                       <span>Track Job Request</span>
                     </Link>
                   </li>
-                  <li>
-                    <Link
-                      to="/changelogs"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="flex items-center justify-between px-3.5 py-2.5 rounded-xl font-bold text-xs text-slate-600 hover:bg-slate-100 hover:text-blue-600 transition-all"
-                    >
-                      <div className="flex items-center gap-3">
-                        <GitBranch className="w-5 h-5 text-slate-400" />
-                        <span>Changelogs</span>
-                      </div>
-                      <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100">
-                        v1.18.0
-                      </span>
-                    </Link>
-                  </li>
+                  {user?.role !== 'client' && (
+                    <li>
+                      <Link
+                        to="/changelogs"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl font-bold text-xs text-slate-600 hover:bg-slate-100 hover:text-blue-600 transition-all"
+                      >
+                        <div className="flex items-center gap-3">
+                          <GitBranch className="w-5 h-5 text-slate-400" />
+                          <span>Changelogs</span>
+                        </div>
+                        <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100">
+                          v1.18.0
+                        </span>
+                      </Link>
+                    </li>
+                  )}
                 </ul>
               </div>
             </div>
