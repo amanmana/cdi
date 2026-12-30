@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { AlertCircle, Check, CheckCircle2, Calendar, AlertTriangle, Sparkles, User, Mail, FileText, Layers, Send, Camera, ArrowLeft, ArrowRight, Upload, Paperclip, X, Link2, ExternalLink } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Calendar, AlertTriangle, Sparkles, User, Mail, FileText, Layers, Send, Camera, ArrowLeft, ArrowRight, Upload, Paperclip, X, Link2, ExternalLink, Eye, Edit3 } from 'lucide-react';
 import { Turnstile } from '@marsidev/react-turnstile';
 import { DISABLE_TURNSTILE } from '../config/features';
 import { Footer } from '../components/Footer';
@@ -153,6 +153,7 @@ export const PublicHome: React.FC = () => {
   const [uploadProgressText, setUploadProgressText] = useState<string | null>(null);
   const [fileErrorByKey, setFileErrorByKey] = useState<Record<string, string>>({});
   const [dragOverFieldKey, setDragOverFieldKey] = useState<string | null>(null);
+  const [showReviewModal, setShowReviewModal] = useState<boolean>(false);
 
   useEffect(() => {
     // Only auto-fill if the logged-in user is a client.
@@ -399,7 +400,8 @@ export const PublicHome: React.FC = () => {
     }
 
     // Validate required file attachment fields (accepts files OR shared cloud links)
-    for (const item of selectedItems) {
+    for (let i = 0; i < selectedItems.length; i++) {
+      const item = selectedItems[i];
       const publicFields = (item.form_schema || []).filter((f: any) => (f?.scope || 'public') !== 'internal');
       for (const field of publicFields) {
         if (field.type === 'file' && field.required) {
@@ -407,6 +409,7 @@ export const PublicHome: React.FC = () => {
           const attachedFiles = unitFiles[fk] || [];
           const attachedLinks = unitLinks[fk] || [];
           if (attachedFiles.length === 0 && attachedLinks.length === 0) {
+            setActiveUnitIndex(i);
             setError(`Please upload a file or add a link for "${field.label}" (${item.display_label || item.target_unit_name}).`);
             return;
           }
@@ -414,6 +417,12 @@ export const PublicHome: React.FC = () => {
       }
     }
 
+    // All validations passed — open the clean text-only Pre-Submit Review Modal
+    setError(null);
+    setShowReviewModal(true);
+  };
+
+  const handleConfirmFinalSubmit = async () => {
     setLoading(true);
     setError(null);
     setUploadProgressText(null);
@@ -1785,8 +1794,8 @@ export const PublicHome: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    <Send className="w-5 h-5" />
-                    <span>Submit Job Request</span>
+                    <Eye className="w-5 h-5" />
+                    <span>Review &amp; Submit Request</span>
                   </>
                 )}
               </button>
@@ -1801,6 +1810,255 @@ export const PublicHome: React.FC = () => {
         {/* Footer */}
         <Footer />
       </div>
+
+      {/* PRE-SUBMIT REVIEW SUMMARY MODAL (Text-Only Scannable Overview) */}
+      {showReviewModal && (
+        <div className="fixed inset-0 z-[9999] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 antialiased">
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="px-6 py-5 bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+                  <Eye className="w-5 h-5 text-blue-200" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-black tracking-tight">
+                    Review Your Job Request
+                  </h3>
+                  <p className="text-xs text-blue-200/90 font-medium">
+                    Please verify your details below before final submission ({selectedItems.length}{' '}
+                    {selectedItems.length === 1 ? 'service unit' : 'service units'}).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => setShowReviewModal(false)}
+                className="btn btn-sm btn-ghost btn-circle text-blue-200 hover:text-white disabled:opacity-40"
+                title="Close review"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Scrollable Text-Only Summary Body */}
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs flex-1">
+              {error && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 font-bold flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {/* 1. Applicant Information */}
+              <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-2.5">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-blue-600" />
+                  <span>1. Applicant Information</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Full Name</div>
+                    <div className="font-extrabold text-slate-900 mt-0.5">{clientName}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Email Address</div>
+                    <div className="font-extrabold text-slate-900 mt-0.5 break-all">{clientEmail}</div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Organization &amp; Department</div>
+                    <div className="font-bold text-slate-800 mt-0.5">
+                      {[orgSelection.company, orgSelection.sector, orgSelection.division, orgSelection.department]
+                        .filter(Boolean)
+                        .join(' › ')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Master Job Details */}
+              <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-2.5">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-blue-600" />
+                  <span>2. Master Project Details</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="sm:col-span-2">
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Master Job Title</div>
+                    <div className="font-extrabold text-slate-900 mt-0.5">{title}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Target Deadline</div>
+                    <div className="font-extrabold text-rose-600 mt-0.5">{deadline}</div>
+                  </div>
+                  {description?.trim() && (
+                    <div className="sm:col-span-3 pt-1 border-t border-slate-200/70">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">General Project Overview</div>
+                      <div className="font-medium text-slate-700 mt-0.5 whitespace-pre-wrap leading-relaxed">
+                        {description.trim()}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 3. Selected Service Units & Specifications */}
+              <div className="space-y-3">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-blue-600" />
+                  <span>3. Selected Service Units &amp; Specifications ({selectedItems.length})</span>
+                </div>
+
+                {selectedItems.map((item, idx) => {
+                  const scopeObj = unitScopes[item.key];
+                  const publicFields = (item.form_schema || []).filter((f: any) => (f?.scope || 'public') !== 'internal');
+                  const textFields = publicFields.filter((f: any) => {
+                    if (f.type === 'file') return false;
+                    const val = scopeObj?.fields?.[f.id];
+                    return val !== undefined && val !== null && String(val).trim() !== '';
+                  });
+                  const fileFields = publicFields.filter((f: any) => f.type === 'file');
+                  const unitFileEntries: PendingPublicFile[] = [];
+                  const unitLinkEntries: PendingPublicLink[] = [];
+                  fileFields.forEach((f: any) => {
+                    const fk = `${item.key}::${f.id}`;
+                    unitFileEntries.push(...(unitFiles[fk] || []));
+                    unitLinkEntries.push(...(unitLinks[fk] || []));
+                  });
+
+                  return (
+                    <div
+                      key={item.key}
+                      className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                        <div className="flex items-center gap-2 flex-wrap min-w-0">
+                          <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                            {idx + 1}
+                          </span>
+                          <span className="font-black text-slate-900 text-xs">{item.display_label}</span>
+                          {item.display_label.toLowerCase() !== item.target_unit_name.toLowerCase() && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                              Unit: {item.target_unit_name}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={() => {
+                            setActiveUnitIndex(idx);
+                            setShowReviewModal(false);
+                          }}
+                          className="text-[11px] font-bold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-blue-50 transition-colors shrink-0 disabled:opacity-40"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                      </div>
+
+                      {/* Deliverable Scope */}
+                      <div>
+                        <div className="text-[10px] font-bold text-slate-400 uppercase">Deliverable Scope / Brief</div>
+                        <div className="font-semibold text-slate-800 mt-0.5 whitespace-pre-wrap leading-relaxed">
+                          {scopeObj?.description?.trim() || '—'}
+                        </div>
+                      </div>
+
+                      {/* Filled Specifications (Text Only) */}
+                      {textFields.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 pt-2 border-t border-slate-100">
+                          {textFields.map((f: any) => {
+                            const rawVal = scopeObj?.fields?.[f.id];
+                            const displayVal = Array.isArray(rawVal) ? rawVal.join(', ') : String(rawVal);
+                            const isLong = displayVal.length > 60 || displayVal.includes('\n');
+                            return (
+                              <div key={f.id} className={isLong ? 'sm:col-span-2' : ''}>
+                                <div className="text-[10px] font-bold text-slate-400 uppercase">{f.label}</div>
+                                <div className="font-bold text-slate-800 mt-0.5 whitespace-pre-wrap break-words">
+                                  {displayVal}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Attachments & Shared Links (Text-Only Filenames / URLs) */}
+                      {(unitFileEntries.length > 0 || unitLinkEntries.length > 0) && (
+                        <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                          <div className="text-[10px] font-bold text-slate-400 uppercase">
+                            Attachments &amp; Links ({unitFileEntries.length + unitLinkEntries.length})
+                          </div>
+                          <ul className="space-y-1">
+                            {unitFileEntries.map((pf, fIdx) => (
+                              <li
+                                key={`rf-${fIdx}`}
+                                className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700"
+                              >
+                                <Paperclip className="w-3 h-3 text-blue-600 shrink-0" />
+                                <span className="truncate">{pf.file.name}</span>
+                                <span className="text-[10px] text-slate-400 shrink-0">
+                                  ({formatFileSize(pf.file.size)})
+                                </span>
+                              </li>
+                            ))}
+                            {unitLinkEntries.map((pl, lIdx) => (
+                              <li
+                                key={`rl-${lIdx}`}
+                                className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700"
+                              >
+                                <Link2 className="w-3 h-3 text-indigo-600 shrink-0" />
+                                <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-indigo-50 border border-indigo-200 uppercase shrink-0">
+                                  {pl.badge}
+                                </span>
+                                <span className="truncate">{pl.url}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Sticky Modal Footer */}
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200/80 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => setShowReviewModal(false)}
+                className="btn h-11 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs gap-1.5 normal-case"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back to Edit</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleConfirmFinalSubmit}
+                className="btn h-11 px-6 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 border-none text-white font-extrabold text-xs tracking-wide uppercase shadow-lg shadow-emerald-600/25 gap-2"
+              >
+                {loading ? (
+                  <>
+                    <span className="loading loading-spinner loading-xs"></span>
+                    <span className="normal-case">{uploadProgressText || 'Submitting Request...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Confirm &amp; Submit Request</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
