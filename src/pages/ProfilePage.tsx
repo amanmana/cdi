@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { User, Key, CheckCircle2, AlertCircle, Mail, Phone, Crown, Building2, ShieldCheck, Camera, Trash2, Upload } from 'lucide-react';
 import { compressAvatar } from '../utils/imageCompressor';
+import { OrgSelector, OrgSelection } from '../components/OrgSelector';
 
 export const ProfilePage: React.FC = () => {
   const { user, token, login, refreshUser, isImpersonating } = useAuth();
@@ -16,6 +17,12 @@ export const ProfilePage: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [orgSelection, setOrgSelection] = useState<OrgSelection>({
+    company: '',
+    sector: '',
+    division: '',
+    department: '',
+  });
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState('');
   const [profileError, setProfileError] = useState('');
@@ -33,6 +40,12 @@ export const ProfilePage: React.FC = () => {
       setName(user.name || '');
       setEmail(user.email || '');
       setPhone(user.phone || '');
+      setOrgSelection({
+        company: user.company || '',
+        sector: user.sector || '',
+        division: user.division || '',
+        department: user.department || '',
+      });
     }
   }, [user]);
 
@@ -68,6 +81,10 @@ export const ProfilePage: React.FC = () => {
           name: name.trim(),
           email: cleanEmail,
           phone: phone.trim() || null,
+          company: orgSelection.company || null,
+          sector: orgSelection.sector || null,
+          division: orgSelection.division || null,
+          department: orgSelection.department || null,
         }),
       });
 
@@ -330,13 +347,18 @@ export const ProfilePage: React.FC = () => {
               </div>
             )}
 
-            {user.department_name && (
-              <div className="bg-slate-50 px-3.5 py-2.5 rounded-2xl border border-slate-100 flex flex-col items-start gap-0.5">
-                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Department</span>
-                <span className="text-xs font-bold text-blue-700 flex items-center gap-1">
-                  <Building2 className="w-3.5 h-3.5" />
-                  {user.department_name}
+            {(user.department_name || user.department || user.company) && (
+              <div className="bg-slate-50 px-3.5 py-2.5 rounded-2xl border border-slate-100 flex flex-col items-start gap-0.5 text-left">
+                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
+                  {user.department ? 'Organization & Dept' : 'Department'}
                 </span>
+                <span className="text-xs font-bold text-blue-700 flex items-center gap-1">
+                  <Building2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{user.department || user.department_name || user.company}</span>
+                </span>
+                {user.company && user.department && (
+                  <span className="text-[10px] font-semibold text-slate-400">{user.company}</span>
+                )}
               </div>
             )}
           </div>
@@ -448,6 +470,16 @@ export const ProfilePage: React.FC = () => {
                   />
                   <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                 </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100">
+                <OrgSelector
+                  value={orgSelection}
+                  onChange={setOrgSelection}
+                  required={false}
+                  title="Applicant Organization & Department"
+                  helperText="Specify your official company, sector, division, and department (auto-filled on job requests)"
+                />
               </div>
 
               <button

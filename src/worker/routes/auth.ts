@@ -368,7 +368,7 @@ auth.post('/update-profile', async (c) => {
     return c.json({ error: 'Unauthorized or invalid token.' }, 401);
   }
 
-  const { email, name, phone } = await c.req.json();
+  const { email, name, phone, company, sector, division, department } = await c.req.json();
   if (!email || !email.trim()) {
     return c.json({ error: 'Email address cannot be empty.' }, 400);
   }
@@ -391,7 +391,7 @@ auth.post('/update-profile', async (c) => {
 
   // Get current user details
   const currentUser = await c.env.DB
-    .prepare('SELECT id, name, email, role, phone FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, role, phone, company, sector, division, department FROM users WHERE id = ?')
     .bind(payload.id)
     .first<any>();
 
@@ -401,11 +401,15 @@ auth.post('/update-profile', async (c) => {
 
   const newName = name && name.trim() ? name.trim() : currentUser.name;
   const newPhone = phone !== undefined ? (phone && phone.trim() ? phone.trim() : null) : currentUser.phone;
+  const newCompany = company !== undefined ? (company && String(company).trim() ? String(company).trim() : null) : currentUser.company;
+  const newSector = sector !== undefined ? (sector && String(sector).trim() ? String(sector).trim() : null) : currentUser.sector;
+  const newDivision = division !== undefined ? (division && String(division).trim() ? String(division).trim() : null) : currentUser.division;
+  const newDepartment = department !== undefined ? (department && String(department).trim() ? String(department).trim() : null) : currentUser.department;
 
   // Update users table
   await c.env.DB
-    .prepare('UPDATE users SET email = ?, name = ?, phone = ? WHERE id = ?')
-    .bind(cleanEmail, newName, newPhone, payload.id)
+    .prepare('UPDATE users SET email = ?, name = ?, phone = ?, company = ?, sector = ?, division = ?, department = ? WHERE id = ?')
+    .bind(cleanEmail, newName, newPhone, newCompany, newSector, newDivision, newDepartment, payload.id)
     .run();
 
   // If client role, update historical requests
@@ -420,6 +424,7 @@ auth.post('/update-profile', async (c) => {
   const freshUser = await c.env.DB
     .prepare(`
       SELECT u.id, u.name, u.email, u.role, u.unit_id, u.department_id, u.is_unit_head, u.phone, u.avatar_url,
+             u.company, u.sector, u.division, u.department,
              COALESCE(un.name, u.unit) as unit,
              d.id as managed_department_id,
              COALESCE(dept.name, un.name) as department_name
