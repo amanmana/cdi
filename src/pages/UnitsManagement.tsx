@@ -2141,6 +2141,7 @@ export const UnitsManagement: React.FC = () => {
                         <option value="textarea">Textarea (Multi-line Text)</option>
                         <option value="number">Number Input (Numeric)</option>
                         <option value="date">Date Picker (Calendar Date)</option>
+                        <option value="time">Time Picker (Clock Time)</option>
                         <option value="select">Dropdown Select (Single Choice)</option>
                         <option value="radio">Radio Buttons (Single Choice)</option>
                         <option value="checkbox">Checkboxes (Multiple Choices)</option>

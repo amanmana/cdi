@@ -2535,7 +2535,7 @@ export const JobRequestsList: React.FC = () => {
 
                         {!['select', 'textarea', 'checkbox', 'radio', 'file'].includes(field.type) && (
                           <input
-                            type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
+                            type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : field.type === 'time' ? 'time' : 'text'}
                             value={selfCustomFields[field.id] || ''}
                             onChange={(e) =>
                               setSelfCustomFields((prev) => ({ ...prev, [field.id]: e.target.value }))

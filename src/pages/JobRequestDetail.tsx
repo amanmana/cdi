@@ -6344,6 +6344,13 @@ export const JobRequestDetail: React.FC = () => {
                                   onChange={(e) => handleUpdateSpecField(field.id, fk, e.target.value)}
                                   className="input input-bordered input-sm bg-white border-slate-200 rounded-xl w-full h-10 text-xs font-semibold focus:border-indigo-600 focus:outline-none"
                                 />
+                              ) : field.type === 'time' ? (
+                                <input
+                                  type="time"
+                                  value={fv || ''}
+                                  onChange={(e) => handleUpdateSpecField(field.id, fk, e.target.value)}
+                                  className="input input-bordered input-sm bg-white border-slate-200 rounded-xl w-full h-10 text-xs font-semibold focus:border-indigo-600 focus:outline-none"
+                                />
                               ) : field.type === 'number' ? (
                                 <input
                                   type="number"

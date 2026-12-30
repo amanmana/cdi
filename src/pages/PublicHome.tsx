@@ -1340,6 +1340,16 @@ export const PublicHome: React.FC = () => {
                                         />
                                       )}
 
+                                      {field.type === 'time' && (
+                                        <input
+                                          type="time"
+                                          required={field.required}
+                                          value={unitScopes[item.key]?.fields?.[field.id] || ''}
+                                          onChange={(e) => handleUnitFieldChange(item.key, field.id, e.target.value)}
+                                          className="input input-bordered input-sm bg-white border-slate-200 rounded-xl w-full h-11 text-xs font-medium"
+                                        />
+                                      )}
+
                                       {field.type === 'number' && (
                                         <input
                                           type="number"
@@ -1704,7 +1714,7 @@ export const PublicHome: React.FC = () => {
                                         );
                                       })()}
 
-                                      {!['select', 'radio', 'checkbox', 'text', 'textarea', 'date', 'number', 'file'].includes(field.type) && (
+                                      {!['select', 'radio', 'checkbox', 'text', 'textarea', 'date', 'time', 'number', 'file'].includes(field.type) && (
                                         <input
                                           type="text"
                                           required={field.required}
