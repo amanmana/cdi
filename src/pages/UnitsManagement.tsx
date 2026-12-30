@@ -29,6 +29,16 @@ import {
   ExternalLink,
   Search,
   Zap,
+  Type,
+  AlignLeft,
+  Hash,
+  Calendar,
+  Clock,
+  ChevronDown,
+  CircleDot,
+  CheckSquare,
+  Paperclip,
+  Minus,
 } from 'lucide-react';
 
 export interface CustomService {
@@ -2147,22 +2157,41 @@ export const UnitsManagement: React.FC = () => {
                       <label className="label text-[10px] font-bold text-slate-500 uppercase tracking-wider py-0.5">
                         Input Type (Field Type)
                       </label>
-                      <select
-                        value={fieldType}
-                        onChange={(e) => setFieldType(e.target.value)}
-                        className="select select-bordered bg-white border-slate-200 rounded-xl w-full text-xs h-10 font-medium"
-                      >
-                        <option value="text">Text Input (Single Line)</option>
-                        <option value="textarea">Textarea (Multi-line Text)</option>
-                        <option value="number">Number Input (Numeric)</option>
-                        <option value="date">Date Picker (Calendar Date)</option>
-                        <option value="time">Time Picker (Clock Time)</option>
-                        <option value="select">Dropdown Select (Single Choice)</option>
-                        <option value="radio">Radio Buttons (Single Choice)</option>
-                        <option value="checkbox">Checkboxes (Multiple Choices)</option>
-                        <option value="file">File Attachment (Upload to R2)</option>
-                        <option value="divider">Section Divider / Heading (Layout)</option>
-                      </select>
+                      <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Input Type">
+                        {[
+                          { value: 'text', label: 'Text', Icon: Type },
+                          { value: 'textarea', label: 'Textarea', Icon: AlignLeft },
+                          { value: 'number', label: 'Number', Icon: Hash },
+                          { value: 'date', label: 'Date', Icon: Calendar },
+                          { value: 'time', label: 'Time', Icon: Clock },
+                          { value: 'select', label: 'Dropdown', Icon: ChevronDown },
+                          { value: 'radio', label: 'Radio', Icon: CircleDot },
+                          { value: 'checkbox', label: 'Checkboxes', Icon: CheckSquare },
+                          { value: 'file', label: 'File (R2)', Icon: Paperclip },
+                          { value: 'divider', label: 'Divider', Icon: Minus },
+                        ].map(({ value, label, Icon }) => {
+                          const isSelected = fieldType === value;
+                          return (
+                            <button
+                              key={value}
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              onClick={() => setFieldType(value)}
+                              className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
+                                isSelected
+                                  ? builderTab === 'public'
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                    : 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50/40'
+                              }`}
+                            >
+                              <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-slate-400'}`} />
+                              <span className="truncate">{label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     {fieldType === 'file' && (
