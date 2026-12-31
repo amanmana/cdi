@@ -35,23 +35,23 @@ const FRAGMENT_SHADER = `
   void main() {
     vec2 uv = v_uv;
     float aspect = u_res.x / max(u_res.y, 1.0);
-    float t = u_time * 0.28;
+    float t = u_time * 0.62;
 
-    // Gentle cursor perturbation (smoothly bends the wave crest & ribbon)
+    // Responsive cursor perturbation (smoothly bends the wave crest & ribbon)
     vec2 mDelta = (uv - u_mouse) * vec2(aspect, 1.0);
     float mDist = length(mDelta);
-    float mInfluence = exp(-mDist * mDist * 3.8);
-    float mLift = (u_mouse.y - 0.5) * 0.09 + (0.5 - u_mouse.x) * 0.05;
+    float mInfluence = exp(-mDist * mDist * 3.4);
+    float mLift = (u_mouse.y - 0.5) * 0.11 + (0.5 - u_mouse.x) * 0.06;
 
     // Diagonal sweeping silk-wave ridge:
     // Lower-left to upper-right diagonal, keeping top-left & upper-center crisp paper white
     float diag = 0.42 + uv.x * 0.26 + pow(uv.x, 2.2) * 0.16;
 
-    // Layered harmonic silk motion
-    float wave1 = sin(uv.x * 3.6 - t * 1.15) * 0.055;
-    float wave2 = cos(uv.x * 6.2 + t * 0.85) * 0.024;
-    float wave3 = (noise(vec2(uv.x * 2.2 + t * 0.35, uv.y * 1.6 - t * 0.22)) - 0.5) * 0.085;
-    float cursorBend = mInfluence * (0.075 * sin(t * 1.4 + uv.x * 4.0) + 0.065) + mLift * 0.35;
+    // Layered harmonic silk motion (visibly fluid & alive, yet smooth and classy)
+    float wave1 = sin(uv.x * 3.8 - t * 1.25) * 0.072;
+    float wave2 = cos(uv.x * 6.4 + t * 0.95) * 0.032;
+    float wave3 = (noise(vec2(uv.x * 2.3 + t * 0.48, uv.y * 1.7 - t * 0.30)) - 0.5) * 0.095;
+    float cursorBend = mInfluence * (0.095 * sin(t * 1.6 + uv.x * 4.2) + 0.08) + mLift * 0.38;
 
     float crest = diag + wave1 + wave2 + wave3 + cursorBend;
 
@@ -211,8 +211,8 @@ export const SilkAuroraBackground: React.FC = () => {
 
     const renderFrame = (now: number) => {
       const elapsed = (now - startTime) / 1000;
-      curX += (targetX - curX) * 0.055;
-      curY += (targetY - curY) * 0.055;
+      curX += (targetX - curX) * 0.095;
+      curY += (targetY - curY) * 0.095;
 
       gl.uniform1f(uTime, prefersReduced ? 1.2 : elapsed);
       gl.uniform2f(uMouse, curX, curY);
