@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ArrowLeft, AlertCircle, Eye, EyeOff, Lock, X, KeyRound, Mail, CheckCircle2, ExternalLink } from 'lucide-react';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { DISABLE_TURNSTILE } from '../config/features';
+import { DISABLE_TURNSTILE, ENABLE_AURORA_BG } from '../config/features';
+import { SilkAuroraBackground, AuroraPresetId } from '../components/SilkAuroraBackground';
 
 export const Login: React.FC = () => {
   const { login } = useAuth();
@@ -23,6 +24,40 @@ export const Login: React.FC = () => {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState<any>(null);
   const [forgotError, setForgotError] = useState('');
+
+  // Aurora background settings synced with System Settings
+  const [auroraSettings, setAuroraSettings] = useState<{ enabled: boolean; preset: AuroraPresetId }>(() => {
+    try {
+      const cached = localStorage.getItem('cdi_aurora_settings');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return {
+          enabled: parsed.enabled !== false,
+          preset: (parsed.preset || 'ocean_aurora') as AuroraPresetId,
+        };
+      }
+    } catch {}
+    return { enabled: ENABLE_AURORA_BG, preset: 'ocean_aurora' };
+  });
+  const isAuroraActive = ENABLE_AURORA_BG && auroraSettings.enabled;
+
+  useEffect(() => {
+    fetch('/api/public/settings')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data) {
+          const nextAurora = {
+            enabled: data.homepage_aurora_enabled !== false,
+            preset: (data.homepage_aurora_preset || 'ocean_aurora') as AuroraPresetId,
+          };
+          setAuroraSettings(nextAurora);
+          try {
+            localStorage.setItem('cdi_aurora_settings', JSON.stringify(nextAurora));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,22 +142,44 @@ export const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 antialiased">
-      <div className="w-full max-w-md">
+    <div
+      className={`relative min-h-screen flex flex-col items-center justify-center p-6 antialiased ${
+        isAuroraActive ? 'bg-[#eef1f4]' : 'bg-slate-50'
+      }`}
+    >
+      {isAuroraActive && <SilkAuroraBackground preset={auroraSettings.preset} />}
+
+      <div className="relative z-10 w-full max-w-md">
         {/* Brand Header Logo */}
         <div className="mb-8 text-center">
           <Link to="/" className="inline-flex items-center justify-center gap-3 group">
             <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center transform group-hover:rotate-12 transition-all shadow-xl shadow-blue-500/20">
               <span className="text-white font-black text-2xl">C</span>
             </div>
-            <span className="text-xl md:text-2xl font-black text-slate-800 tracking-tight uppercase">
+            <span
+              className="text-xl md:text-2xl font-black text-slate-800 tracking-tight uppercase"
+              style={isAuroraActive ? { textShadow: '0 1px 14px rgba(238,241,244,0.95)' } : undefined}
+            >
               Corporate Communication & Identity
             </span>
           </Link>
         </div>
 
-        {/* Card Container */}
-        <div className="bg-white rounded-3xl shadow-2xl shadow-slate-200 border border-slate-100 p-8 md:p-10">
+        {/* Card Container (with Frosted Glass Outer Halo when Aurora is active) */}
+        <div
+          className={
+            isAuroraActive
+              ? 'p-2 rounded-[30px] bg-white/30 backdrop-blur-md border border-white/55 shadow-[0_28px_60px_-24px_rgba(30,20,120,0.48)]'
+              : ''
+          }
+        >
+        <div
+          className={`bg-white p-8 md:p-10 ${
+            isAuroraActive
+              ? 'rounded-[22px] border border-white/80 shadow-xl shadow-indigo-950/15'
+              : 'rounded-3xl shadow-2xl shadow-slate-200 border border-slate-100'
+          }`}
+        >
           <div className="text-center mb-8">
             <h1 className="text-2xl font-black text-slate-900 tracking-wider text-center uppercase">Sign In</h1>
             <p className="text-slate-500 text-sm mt-1">Access your projects and history.</p>
@@ -237,12 +294,15 @@ export const Login: React.FC = () => {
             </p>
           </div>
         </div>
+        </div>
 
         {/* Back to Homepage */}
         <div className="mt-8 text-center">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-400 hover:text-blue-600 transition-colors group"
+            className={`inline-flex items-center gap-2 text-sm font-semibold transition-colors group ${
+              isAuroraActive ? 'text-white/90 hover:text-white' : 'text-slate-400 hover:text-blue-600'
+            }`}
           >
             <ArrowLeft className="w-4 h-4 transform group-hover:-translate-x-1 transition-transform" />
             Back to Homepage
