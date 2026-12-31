@@ -342,6 +342,28 @@ export const PublicHome: React.FC = () => {
     return { enabled: ENABLE_AURORA_BG, preset: 'ocean_aurora' };
   });
   const isAuroraActive = ENABLE_AURORA_BG && auroraSettings.enabled;
+  const [frontpageText, setFrontpageText] = useState<{
+    hero_badge_text: string;
+    hero_title: string;
+    hero_subtitle: string;
+  }>(() => {
+    try {
+      const cached = localStorage.getItem('cdi_frontpage_text');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return {
+          hero_badge_text: parsed.hero_badge_text || 'Corporate Communication & Identity Portal',
+          hero_title: parsed.hero_title || 'Submit a Job Request',
+          hero_subtitle: parsed.hero_subtitle || 'Please complete the details below to request support from our service units.',
+        };
+      }
+    } catch {}
+    return {
+      hero_badge_text: 'Corporate Communication & Identity Portal',
+      hero_title: 'Submit a Job Request',
+      hero_subtitle: 'Please complete the details below to request support from our service units.',
+    };
+  });
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -453,6 +475,20 @@ export const PublicHome: React.FC = () => {
           setAuroraSettings(nextAurora);
           try {
             localStorage.setItem('cdi_aurora_settings', JSON.stringify(nextAurora));
+          } catch {}
+          const nextFrontpage = {
+            navbar_brand_name: data.navbar_brand_name || 'Corporate Communication & Identity',
+            hero_badge_text: data.hero_badge_text || 'Corporate Communication & Identity Portal',
+            hero_title: data.hero_title || 'Submit a Job Request',
+            hero_subtitle: data.hero_subtitle || 'Please complete the details below to request support from our service units.',
+          };
+          setFrontpageText({
+            hero_badge_text: nextFrontpage.hero_badge_text,
+            hero_title: nextFrontpage.hero_title,
+            hero_subtitle: nextFrontpage.hero_subtitle,
+          });
+          try {
+            localStorage.setItem('cdi_frontpage_text', JSON.stringify(nextFrontpage));
           } catch {}
         }
       })
@@ -1011,10 +1047,10 @@ export const PublicHome: React.FC = () => {
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-            <span>Corporate Communication & Identity Portal</span>
+            <span>{frontpageText.hero_badge_text}</span>
           </div>
           <h1 className="text-3xl md:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight">
-            Submit a Job Request
+            {frontpageText.hero_title}
           </h1>
           <p
             className={`mt-3 text-sm md:text-base leading-relaxed font-medium ${
@@ -1022,7 +1058,7 @@ export const PublicHome: React.FC = () => {
             }`}
             style={isAuroraActive ? { textShadow: '0 1px 14px rgba(238,241,244,0.95)' } : undefined}
           >
-            Please complete the details below to request support from our service units.
+            {frontpageText.hero_subtitle}
           </p>
         </div>
 

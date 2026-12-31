@@ -47,9 +47,13 @@ export const SettingsPage: React.FC = () => {
   const setActiveTab = (tabId: string) => {
     setSearchParams({ tab: tabId });
   };
-  const [appName, setAppName] = useState('CDI Job Request System');
+  const [appName, setAppName] = useState('CCI Job Request & Approval System');
   const [appEmail, setAppEmail] = useState('admin@example.com');
   const [primaryColor, setPrimaryColor] = useState('#4f46e5');
+  const [navbarBrandName, setNavbarBrandName] = useState('Corporate Communication & Identity');
+  const [heroBadgeText, setHeroBadgeText] = useState('Corporate Communication & Identity Portal');
+  const [heroTitle, setHeroTitle] = useState('Submit a Job Request');
+  const [heroSubtitle, setHeroSubtitle] = useState('Please complete the details below to request support from our service units.');
   const [emailEnabled, setEmailEnabled] = useState(true);
   const [restrictMimosEmailOnly, setRestrictMimosEmailOnly] = useState(true);
   const [saved, setSaved] = useState(false);
@@ -108,6 +112,10 @@ export const SettingsPage: React.FC = () => {
         if (data.app_name) setAppName(data.app_name);
         if (data.app_email) setAppEmail(data.app_email);
         if (data.primary_color) setPrimaryColor(data.primary_color);
+        if (data.navbar_brand_name) setNavbarBrandName(data.navbar_brand_name);
+        if (data.hero_badge_text) setHeroBadgeText(data.hero_badge_text);
+        if (data.hero_title) setHeroTitle(data.hero_title);
+        if (data.hero_subtitle) setHeroSubtitle(data.hero_subtitle);
         if (data.email_notifications_enabled !== undefined) {
           setEmailEnabled(data.email_notifications_enabled === 'true' || data.email_notifications_enabled === 'on' || data.email_notifications_enabled === '1');
         }
@@ -185,6 +193,10 @@ export const SettingsPage: React.FC = () => {
         app_name: appName,
         app_email: appEmail,
         primary_color: primaryColor,
+        navbar_brand_name: navbarBrandName.trim() || 'Corporate Communication & Identity',
+        hero_badge_text: heroBadgeText.trim() || 'Corporate Communication & Identity Portal',
+        hero_title: heroTitle.trim() || 'Submit a Job Request',
+        hero_subtitle: heroSubtitle.trim() || 'Please complete the details below to request support from our service units.',
         email_notifications_enabled: emailEnabled ? 'true' : 'false',
         restrict_mimos_email_only: restrictMimosEmailOnly ? 'true' : 'false',
         deadline_alert_enabled: deadlineAlertEnabled ? 'true' : 'false',
@@ -213,6 +225,13 @@ export const SettingsPage: React.FC = () => {
         enabled: auroraEnabled,
         preset: auroraPreset,
       }));
+      localStorage.setItem('cdi_frontpage_text', JSON.stringify({
+        navbar_brand_name: navbarBrandName.trim() || 'Corporate Communication & Identity',
+        hero_badge_text: heroBadgeText.trim() || 'Corporate Communication & Identity Portal',
+        hero_title: heroTitle.trim() || 'Submit a Job Request',
+        hero_subtitle: heroSubtitle.trim() || 'Please complete the details below to request support from our service units.',
+      }));
+      window.dispatchEvent(new Event('cdi_frontpage_text_updated'));
     } catch {}
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
@@ -571,6 +590,86 @@ export const SettingsPage: React.FC = () => {
                     onChange={(e) => setPrimaryColor(e.target.value)}
                     className="input input-bordered input-sm bg-slate-50 border-slate-200 rounded-xl font-mono text-sm font-bold flex-1 h-11"
                   />
+                </div>
+              </div>
+              {/* Frontpage & Header Text Customization */}
+              <div className="pt-5 border-t border-slate-100 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-extrabold text-slate-900">
+                      Frontpage &amp; Header Copy
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Customize the navigation bar title and hero text displayed on the public homepage (<strong>ccirequest.com</strong>).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNavbarBrandName('Corporate Communication & Identity');
+                      setHeroBadgeText('Corporate Communication & Identity Portal');
+                      setHeroTitle('Submit a Job Request');
+                      setHeroSubtitle('Please complete the details below to request support from our service units.');
+                    }}
+                    className="btn btn-xs btn-ghost text-slate-500 hover:text-blue-600 font-bold gap-1 shrink-0"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Reset Default
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="form-control">
+                    <label className="label text-xs font-bold text-slate-700 uppercase tracking-wider py-1">
+                      Top Navbar Brand Title
+                    </label>
+                    <input
+                      type="text"
+                      value={navbarBrandName}
+                      onChange={(e) => setNavbarBrandName(e.target.value)}
+                      placeholder="Corporate Communication & Identity"
+                      className="input input-bordered input-sm bg-slate-50 border-slate-200 rounded-xl w-full h-11 text-sm font-medium focus:bg-white focus:border-blue-600"
+                    />
+                  </div>
+
+                  <div className="form-control">
+                    <label className="label text-xs font-bold text-slate-700 uppercase tracking-wider py-1">
+                      Homepage Pill Badge Text
+                    </label>
+                    <input
+                      type="text"
+                      value={heroBadgeText}
+                      onChange={(e) => setHeroBadgeText(e.target.value)}
+                      placeholder="Corporate Communication & Identity Portal"
+                      className="input input-bordered input-sm bg-slate-50 border-slate-200 rounded-xl w-full h-11 text-sm font-medium focus:bg-white focus:border-blue-600"
+                    />
+                  </div>
+
+                  <div className="form-control md:col-span-2">
+                    <label className="label text-xs font-bold text-slate-700 uppercase tracking-wider py-1">
+                      Homepage Main Heading (H1)
+                    </label>
+                    <input
+                      type="text"
+                      value={heroTitle}
+                      onChange={(e) => setHeroTitle(e.target.value)}
+                      placeholder="Submit a Job Request"
+                      className="input input-bordered input-sm bg-slate-50 border-slate-200 rounded-xl w-full h-11 text-sm font-bold focus:bg-white focus:border-blue-600"
+                    />
+                  </div>
+
+                  <div className="form-control md:col-span-2">
+                    <label className="label text-xs font-bold text-slate-700 uppercase tracking-wider py-1">
+                      Homepage Subtitle / Helper Description
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={heroSubtitle}
+                      onChange={(e) => setHeroSubtitle(e.target.value)}
+                      placeholder="Please complete the details below to request support from our service units."
+                      className="textarea textarea-bordered bg-slate-50 border-slate-200 rounded-xl w-full text-sm font-medium focus:bg-white focus:border-blue-600 p-3"
+                    />
+                  </div>
                 </div>
               </div>
             </div>

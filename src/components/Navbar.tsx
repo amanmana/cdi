@@ -66,6 +66,39 @@ export const Navbar: React.FC = () => {
 
   const isHeadUnit = Boolean(user?.is_unit_head);
 
+  const [navbarBrandName, setNavbarBrandName] = useState<string>(() => {
+    try {
+      const cached = localStorage.getItem('cdi_frontpage_text');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed.navbar_brand_name) return parsed.navbar_brand_name;
+      }
+    } catch {}
+    return 'Corporate Communication & Identity';
+  });
+
+  useEffect(() => {
+    const loadBrand = () => {
+      try {
+        const cached = localStorage.getItem('cdi_frontpage_text');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed.navbar_brand_name) setNavbarBrandName(parsed.navbar_brand_name);
+        }
+      } catch {}
+    };
+    window.addEventListener('cdi_frontpage_text_updated', loadBrand);
+    fetch('/api/public/settings')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.navbar_brand_name) {
+          setNavbarBrandName(data.navbar_brand_name);
+        }
+      })
+      .catch(() => {});
+    return () => window.removeEventListener('cdi_frontpage_text_updated', loadBrand);
+  }, []);
+
   const getWorkspaceLabel = () => {
     if (['admin', 'director', 'manager'].includes(user?.role) || (user as any)?.is_acting_manager) {
       return 'Unit Workspaces';
@@ -225,7 +258,7 @@ export const Navbar: React.FC = () => {
               C
             </div>
             <span className="text-base font-black text-slate-800 tracking-tight uppercase hidden sm:inline">
-              Corporate Communication & Identity
+              {navbarBrandName}
             </span>
             <span className="text-base font-black text-slate-800 tracking-tight uppercase sm:hidden">
               CCI

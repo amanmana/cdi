@@ -140,7 +140,7 @@ publicApi.get('/custom-services', async (c) => {
 // Get public settings (Deadline Alert, Email Domain Restriction & Branding configuration)
 publicApi.get('/settings', async (c) => {
   const { results } = await c.env.DB
-    .prepare("SELECT key, value FROM system_settings WHERE key IN ('deadline_min_days', 'deadline_alert_message', 'deadline_alert_enabled', 'dashboard_banner_type', 'dashboard_banner_image_url', 'restrict_mimos_email_only', 'homepage_aurora_enabled', 'homepage_aurora_preset')")
+    .prepare("SELECT key, value FROM system_settings WHERE key IN ('deadline_min_days', 'deadline_alert_message', 'deadline_alert_enabled', 'dashboard_banner_type', 'dashboard_banner_image_url', 'restrict_mimos_email_only', 'homepage_aurora_enabled', 'homepage_aurora_preset', 'navbar_brand_name', 'hero_badge_text', 'hero_title', 'hero_subtitle')")
     .all<any>();
 
   const settings: Record<string, string> = {};
@@ -157,6 +157,10 @@ publicApi.get('/settings', async (c) => {
     restrict_mimos_email_only: settings.restrict_mimos_email_only !== 'false',
     homepage_aurora_enabled: settings.homepage_aurora_enabled !== 'false',
     homepage_aurora_preset: settings.homepage_aurora_preset || 'ocean_aurora',
+    navbar_brand_name: settings.navbar_brand_name || 'Corporate Communication & Identity',
+    hero_badge_text: settings.hero_badge_text || 'Corporate Communication & Identity Portal',
+    hero_title: settings.hero_title || 'Submit a Job Request',
+    hero_subtitle: settings.hero_subtitle || 'Please complete the details below to request support from our service units.',
   });
 });
 
