@@ -369,10 +369,10 @@ export const SettingsPage: React.FC = () => {
     },
     {
       id: 'banner',
-      label: 'Dashboard Banner',
-      icon: ImageIcon,
-      badge: bannerType === 'custom_image' ? 'Custom Image' : '3D Mesh',
-      badgeColor: bannerType === 'custom_image' ? 'bg-indigo-100 text-indigo-700 font-bold' : 'bg-blue-100 text-blue-700',
+      label: 'Appearance & Banner',
+      icon: Palette,
+      badge: auroraEnabled ? 'Aurora ON' : bannerType === 'custom_image' ? 'Custom' : '3D Mesh',
+      badgeColor: auroraEnabled ? 'bg-indigo-100 text-indigo-700 font-bold' : 'bg-blue-100 text-blue-700',
     },
     {
       id: 'email',
@@ -419,7 +419,7 @@ export const SettingsPage: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6 max-w-4xl pb-12">
+    <div className="space-y-6 max-w-6xl pb-12">
       {/* Header Banner */}
       <div className="flex items-center gap-3">
         <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shadow-inner shrink-0">
@@ -456,33 +456,62 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Navigation Tabs Bar */}
-      <div className="bg-slate-100/90 p-1.5 rounded-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar border border-slate-200/80 shadow-inner">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
-                isActive
-                  ? 'bg-white text-slate-900 shadow-sm border border-slate-200/80 ring-1 ring-slate-900/5'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
-              }`}
-            >
-              <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
-              <span>{tab.label}</span>
-              {tab.badge && (
-                <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${tab.badgeColor}`}>
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {/* Main Settings Layout: Vertical Side Menu (Left) + Content Panel (Right) */}
+      <div className="flex flex-col lg:flex-row gap-6 items-start">
+        {/* Left Vertical Settings Sub-Menu */}
+        <aside className="w-full lg:w-64 shrink-0 lg:sticky lg:top-6 bg-white rounded-3xl border border-slate-100 shadow-lg shadow-slate-200/40 p-3">
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-3 pt-1 pb-2">
+            Settings Menu
+          </div>
+          <nav className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              const isDanger = tab.id === 'database';
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-left cursor-pointer ${
+                    isActive
+                      ? isDanger
+                        ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200 shadow-2xs'
+                        : 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive
+                          ? isDanger
+                            ? 'text-rose-600'
+                            : 'text-white'
+                          : isDanger
+                          ? 'text-rose-400'
+                          : 'text-slate-400'
+                      }`}
+                    />
+                    <span className="truncate">{tab.label}</span>
+                  </div>
+                  {tab.badge && (
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
+                        isActive && !isDanger ? 'bg-white/20 text-white' : tab.badgeColor
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* Right Active Settings Content Area */}
+        <div className="flex-1 min-w-0 w-full space-y-6">
 
       {/* Tab #1: General Settings */}
       {activeTab === 'general' && (
@@ -1786,6 +1815,8 @@ export const SettingsPage: React.FC = () => {
           </button>
         </div>
       )}
+        </div>
+      </div>
 
       {/* 2-Step Verification Modal (Cloudflare/GitHub Style) */}
       {isConfirmModalOpen && (
