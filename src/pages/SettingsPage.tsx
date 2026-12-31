@@ -1175,8 +1175,18 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
 
+            <div className="pt-2 flex items-center justify-between gap-3">
+              <span className="text-xs text-slate-400">Remember to click save after changing the switches above.</span>
+              <button
+                type="submit"
+                className="btn btn-primary bg-blue-600 hover:bg-blue-700 border-blue-600 text-white font-bold rounded-xl h-11 px-6 shadow-md shadow-blue-500/20 gap-2 normal-case text-xs shrink-0"
+              >
+                <Save className="w-4 h-4" /> Save Email Settings
+              </button>
+            </div>
+
             {/* Automated Email Triggers Matrix (1-14 Reference Table) */}
-            <div className="pt-4 border-t border-slate-100 space-y-3">
+            <div className="pt-5 border-t border-slate-100 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
@@ -1249,16 +1259,6 @@ export const SettingsPage: React.FC = () => {
                   </tbody>
                 </table>
               </div>
-            </div>
-
-            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-xs text-slate-400">Remember to click save to record email settings.</span>
-              <button
-                type="submit"
-                className="btn btn-primary bg-blue-600 hover:bg-blue-700 border-blue-600 text-white font-bold rounded-xl h-11 px-6 shadow-md shadow-blue-500/20 gap-2 normal-case text-xs"
-              >
-                <Save className="w-4 h-4" /> Save Email Settings
-              </button>
             </div>
           </form>
         </div>
