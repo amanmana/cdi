@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { AlertCircle, Check, CheckCircle2, Calendar, CalendarCheck, AlertTriangle, Sparkles, User, Mail, FileText, Layers, Send, Camera, ArrowLeft, ArrowRight, Upload, Paperclip, X, Link2, ExternalLink, Eye, Edit3, Palette, Cpu, Box, Megaphone, Share2, Globe, Clapperboard } from 'lucide-react';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { DISABLE_TURNSTILE } from '../config/features';
+import { DISABLE_TURNSTILE, ENABLE_AURORA_BG } from '../config/features';
 import { Footer } from '../components/Footer';
+import { SilkAuroraBackground } from '../components/SilkAuroraBackground';
 import { OrgSelector, OrgSelection } from '../components/OrgSelector';
 import {
   ALLOWED_ATTACHMENT_ACCEPT,
@@ -970,26 +971,54 @@ export const PublicHome: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 via-slate-50 to-slate-100/70 py-12 md:py-16 px-4 sm:px-6 lg:px-8 antialiased">
-      <div className="max-w-4xl lg:max-w-5xl mx-auto flex flex-col gap-10">
+    <div
+      className={`relative min-h-screen py-12 md:py-16 px-4 sm:px-6 lg:px-8 antialiased ${
+        ENABLE_AURORA_BG ? 'bg-[#eef1f4]' : 'bg-gradient-to-b from-slate-50 via-slate-50 to-slate-100/70'
+      }`}
+    >
+      {ENABLE_AURORA_BG && <SilkAuroraBackground />}
+
+      <div className="relative z-10 max-w-4xl lg:max-w-5xl mx-auto flex flex-col gap-10">
         {/* Header Hero Banner */}
         <div className="text-center max-w-2xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/60 mb-3 shadow-2xs">
+          <div
+            className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-semibold mb-3 shadow-2xs ${
+              ENABLE_AURORA_BG
+                ? 'bg-white/75 backdrop-blur-md text-blue-700 border border-white/80'
+                : 'bg-blue-50 text-blue-700 border border-blue-200/60'
+            }`}
+          >
             <Sparkles className="w-3.5 h-3.5 text-blue-600" />
             <span>Corporate Communication & Identity Portal</span>
           </div>
           <h1 className="text-3xl md:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight">
             Submit a Job Request
           </h1>
-          <p className="mt-3 text-slate-500 text-sm md:text-base leading-relaxed">
+          <p
+            className={`mt-3 text-sm md:text-base leading-relaxed font-medium ${
+              ENABLE_AURORA_BG ? 'text-slate-600' : 'text-slate-500'
+            }`}
+            style={ENABLE_AURORA_BG ? { textShadow: '0 1px 14px rgba(238,241,244,0.95)' } : undefined}
+          >
             Please complete the details below to request support from our service units.
           </p>
         </div>
 
-        {/* Card Form Container */}
+        {/* Card Form Container (with Frosted Glass Outer Halo when Aurora BG is enabled) */}
         <div
           id="public-form-card"
-          className="bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/80 overflow-hidden scroll-mt-6"
+          className={`scroll-mt-6 ${
+            ENABLE_AURORA_BG
+              ? 'p-2 sm:p-2.5 rounded-[30px] bg-white/30 backdrop-blur-md border border-white/55 shadow-[0_28px_60px_-24px_rgba(30,20,120,0.48)]'
+              : ''
+          }`}
+        >
+        <div
+          className={`bg-white overflow-hidden ${
+            ENABLE_AURORA_BG
+              ? 'rounded-[22px] border border-white/80 shadow-xl shadow-indigo-950/15'
+              : 'rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/80'
+          }`}
         >
           {/* Top Gradient Accent Line */}
           <div className="h-2 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500"></div>
@@ -2501,9 +2530,18 @@ export const PublicHome: React.FC = () => {
             </form>
           </div>
         </div>
+        </div>
 
         {/* Footer */}
-        <Footer />
+        <div
+          className={
+            ENABLE_AURORA_BG
+              ? 'bg-white/75 backdrop-blur-md rounded-2xl border border-white/60 px-6 py-4 shadow-sm'
+              : ''
+          }
+        >
+          <Footer />
+        </div>
       </div>
 
       {/* PRE-SUBMIT REVIEW SUMMARY MODAL (Text-Only Scannable Overview) */}
