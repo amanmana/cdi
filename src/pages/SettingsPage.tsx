@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { StorageManagerPanel } from '../components/StorageManagerPanel';
 import { DEFAULT_MIHUB_FORM_URL, MIHUB_POWER_AUTOMATE_JSON_SCHEMA } from '../utils/mihubMapper';
+import { AURORA_PRESETS, AuroraPresetId } from '../components/SilkAuroraBackground';
 
 export const SettingsPage: React.FC = () => {
   const { token } = useAuth();
@@ -77,6 +78,10 @@ export const SettingsPage: React.FC = () => {
   const [bannerImageUrl, setBannerImageUrl] = useState('');
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
+
+  // Public Homepage Interactive Aurora Background Settings
+  const [auroraEnabled, setAuroraEnabled] = useState(true);
+  const [auroraPreset, setAuroraPreset] = useState<AuroraPresetId>('ocean_aurora');
   
   // Database maintenance state
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
@@ -123,6 +128,16 @@ export const SettingsPage: React.FC = () => {
         }
         if (data.dashboard_banner_image_url) {
           setBannerImageUrl(data.dashboard_banner_image_url);
+        }
+        if (data.homepage_aurora_enabled !== undefined) {
+          setAuroraEnabled(
+            data.homepage_aurora_enabled !== 'false' &&
+              data.homepage_aurora_enabled !== '0' &&
+              data.homepage_aurora_enabled !== 'off'
+          );
+        }
+        if (data.homepage_aurora_preset) {
+          setAuroraPreset(data.homepage_aurora_preset as AuroraPresetId);
         }
         if (data.kanban_enabled_units) {
           try {
@@ -178,6 +193,8 @@ export const SettingsPage: React.FC = () => {
         kanban_enabled_units: JSON.stringify(enabledKanbanUnits),
         dashboard_banner_type: bannerType,
         dashboard_banner_image_url: bannerImageUrl,
+        homepage_aurora_enabled: auroraEnabled ? 'true' : 'false',
+        homepage_aurora_preset: auroraPreset,
         mihub_sync_enabled: mihubEnabled ? 'true' : 'false',
         mihub_sync_mode: mihubMode,
         mihub_webhook_url: mihubWebhookUrl.trim(),
@@ -191,6 +208,10 @@ export const SettingsPage: React.FC = () => {
         type: bannerType,
         imageUrl: bannerImageUrl,
         isLoaded: true,
+      }));
+      localStorage.setItem('cdi_aurora_settings', JSON.stringify({
+        enabled: auroraEnabled,
+        preset: auroraPreset,
       }));
     } catch {}
     setSaved(true);
@@ -754,16 +775,109 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Public Homepage Interactive Aurora Background Section */}
+            <div className="pt-6 border-t border-slate-200/80 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-indigo-600" />
+                    <span>Public Homepage — Interactive Aurora Background</span>
+                    <span
+                      className={`badge border-none font-black text-[10px] uppercase px-2.5 py-1 rounded-lg ${
+                        auroraEnabled ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {auroraEnabled ? 'ON — Aurora Active' : 'OFF — Classic Clean'}
+                    </span>
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Kawal latar belakang ombak sutera interaktif (WebGL) &amp; palet warna kurasi profesional pada halaman utama <strong>ccirequest.com</strong>.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => setAuroraEnabled(true)}
+                    className={`btn btn-sm rounded-xl font-extrabold text-xs px-4 border-none transition-all ${
+                      auroraEnabled
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-500/20'
+                        : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                    }`}
+                  >
+                    ON (Enable)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAuroraEnabled(false)}
+                    className={`btn btn-sm rounded-xl font-extrabold text-xs px-4 border-none transition-all ${
+                      !auroraEnabled
+                        ? 'bg-slate-800 hover:bg-slate-900 text-white shadow-md'
+                        : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                    }`}
+                  >
+                    OFF (Classic)
+                  </button>
+                </div>
+              </div>
+
+              {/* 5 Curated Designer Aurora Color Presets */}
+              <div className={`space-y-2.5 transition-opacity ${auroraEnabled ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
+                    Curated Color Combinations (Designer-Verified)
+                  </span>
+                  <span className="text-[10px] font-semibold text-slate-400">
+                    All presets keep upper hero text crisp &amp; readable
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  {AURORA_PRESETS.map((preset) => {
+                    const isSelected = auroraPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setAuroraPreset(preset.id)}
+                        className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer group ${
+                          isSelected
+                            ? 'bg-indigo-50/70 border-indigo-500 ring-2 ring-indigo-500/20 shadow-md'
+                            : 'bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm'
+                        }`}
+                      >
+                        <div
+                          className="h-14 w-full rounded-xl mb-2.5 relative overflow-hidden border border-black/5 shadow-inner"
+                          style={{ background: preset.swatch }}
+                        >
+                          {isSelected && (
+                            <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-white text-indigo-600 flex items-center justify-center shadow-sm">
+                              <Check className="w-3 h-3 stroke-[3]" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-extrabold text-slate-900 truncate">
+                          {preset.name}
+                        </div>
+                        <div className="text-[10px] font-medium text-slate-500 truncate mt-0.5">
+                          {preset.tagline}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
             <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
               <span className="text-xs text-slate-400">
-                Pilihan banner akan terus terpapar kepada semua pengguna di Dashboard sebaik sahaja disimpan.
+                Pilihan banner &amp; latar belakang Aurora akan terus terpapar secara live sebaik sahaja disimpan.
               </span>
               <button
                 type="button"
                 onClick={handleSubmit}
                 className="btn btn-primary bg-blue-600 hover:bg-blue-700 border-blue-600 text-white font-bold rounded-xl h-11 px-6 shadow-md shadow-blue-500/20 gap-2 normal-case text-xs"
               >
-                <Save className="w-4 h-4" /> Save Banner Settings
+                <Save className="w-4 h-4" /> Save Appearance Settings
               </button>
             </div>
           </div>

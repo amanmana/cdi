@@ -5,7 +5,7 @@ import { AlertCircle, Check, CheckCircle2, Calendar, CalendarCheck, AlertTriangl
 import { Turnstile } from '@marsidev/react-turnstile';
 import { DISABLE_TURNSTILE, ENABLE_AURORA_BG } from '../config/features';
 import { Footer } from '../components/Footer';
-import { SilkAuroraBackground } from '../components/SilkAuroraBackground';
+import { SilkAuroraBackground, AuroraPresetId } from '../components/SilkAuroraBackground';
 import { OrgSelector, OrgSelection } from '../components/OrgSelector';
 import {
   ALLOWED_ATTACHMENT_ACCEPT,
@@ -328,6 +328,20 @@ export const PublicHome: React.FC = () => {
     deadline_alert_enabled: true,
   });
   const [restrictMimosEmailOnly, setRestrictMimosEmailOnly] = useState(true);
+  const [auroraSettings, setAuroraSettings] = useState<{ enabled: boolean; preset: AuroraPresetId }>(() => {
+    try {
+      const cached = localStorage.getItem('cdi_aurora_settings');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return {
+          enabled: parsed.enabled !== false,
+          preset: (parsed.preset || 'ocean_aurora') as AuroraPresetId,
+        };
+      }
+    } catch {}
+    return { enabled: ENABLE_AURORA_BG, preset: 'ocean_aurora' };
+  });
+  const isAuroraActive = ENABLE_AURORA_BG && auroraSettings.enabled;
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -432,6 +446,14 @@ export const PublicHome: React.FC = () => {
             deadline_alert_enabled: data.deadline_alert_enabled !== false,
           });
           setRestrictMimosEmailOnly(data.restrict_mimos_email_only !== false);
+          const nextAurora = {
+            enabled: data.homepage_aurora_enabled !== false,
+            preset: (data.homepage_aurora_preset || 'ocean_aurora') as AuroraPresetId,
+          };
+          setAuroraSettings(nextAurora);
+          try {
+            localStorage.setItem('cdi_aurora_settings', JSON.stringify(nextAurora));
+          } catch {}
         }
       })
       .catch((err) => console.error('Failed to load public settings:', err));
@@ -973,17 +995,17 @@ export const PublicHome: React.FC = () => {
   return (
     <div
       className={`relative min-h-screen py-12 md:py-16 px-4 sm:px-6 lg:px-8 antialiased ${
-        ENABLE_AURORA_BG ? 'bg-[#eef1f4]' : 'bg-gradient-to-b from-slate-50 via-slate-50 to-slate-100/70'
+        isAuroraActive ? 'bg-[#eef1f4]' : 'bg-gradient-to-b from-slate-50 via-slate-50 to-slate-100/70'
       }`}
     >
-      {ENABLE_AURORA_BG && <SilkAuroraBackground />}
+      {isAuroraActive && <SilkAuroraBackground preset={auroraSettings.preset} />}
 
       <div className="relative z-10 max-w-4xl lg:max-w-5xl mx-auto flex flex-col gap-10">
         {/* Header Hero Banner */}
         <div className="text-center max-w-2xl mx-auto">
           <div
             className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-semibold mb-3 shadow-2xs ${
-              ENABLE_AURORA_BG
+              isAuroraActive
                 ? 'bg-white/75 backdrop-blur-md text-blue-700 border border-white/80'
                 : 'bg-blue-50 text-blue-700 border border-blue-200/60'
             }`}
@@ -996,9 +1018,9 @@ export const PublicHome: React.FC = () => {
           </h1>
           <p
             className={`mt-3 text-sm md:text-base leading-relaxed font-medium ${
-              ENABLE_AURORA_BG ? 'text-slate-600' : 'text-slate-500'
+              isAuroraActive ? 'text-slate-600' : 'text-slate-500'
             }`}
-            style={ENABLE_AURORA_BG ? { textShadow: '0 1px 14px rgba(238,241,244,0.95)' } : undefined}
+            style={isAuroraActive ? { textShadow: '0 1px 14px rgba(238,241,244,0.95)' } : undefined}
           >
             Please complete the details below to request support from our service units.
           </p>
@@ -1008,14 +1030,14 @@ export const PublicHome: React.FC = () => {
         <div
           id="public-form-card"
           className={`scroll-mt-6 ${
-            ENABLE_AURORA_BG
+            isAuroraActive
               ? 'p-2 sm:p-2.5 rounded-[30px] bg-white/30 backdrop-blur-md border border-white/55 shadow-[0_28px_60px_-24px_rgba(30,20,120,0.48)]'
               : ''
           }`}
         >
         <div
           className={`bg-white overflow-hidden ${
-            ENABLE_AURORA_BG
+            isAuroraActive
               ? 'rounded-[22px] border border-white/80 shadow-xl shadow-indigo-950/15'
               : 'rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/80'
           }`}
@@ -2533,7 +2555,7 @@ export const PublicHome: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <Footer lightOnDark={ENABLE_AURORA_BG} />
+        <Footer lightOnDark={isAuroraActive} />
       </div>
 
       {/* PRE-SUBMIT REVIEW SUMMARY MODAL (Text-Only Scannable Overview) */}

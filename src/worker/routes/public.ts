@@ -140,7 +140,7 @@ publicApi.get('/custom-services', async (c) => {
 // Get public settings (Deadline Alert, Email Domain Restriction & Branding configuration)
 publicApi.get('/settings', async (c) => {
   const { results } = await c.env.DB
-    .prepare("SELECT key, value FROM system_settings WHERE key IN ('deadline_min_days', 'deadline_alert_message', 'deadline_alert_enabled', 'dashboard_banner_type', 'dashboard_banner_image_url', 'restrict_mimos_email_only')")
+    .prepare("SELECT key, value FROM system_settings WHERE key IN ('deadline_min_days', 'deadline_alert_message', 'deadline_alert_enabled', 'dashboard_banner_type', 'dashboard_banner_image_url', 'restrict_mimos_email_only', 'homepage_aurora_enabled', 'homepage_aurora_preset')")
     .all<any>();
 
   const settings: Record<string, string> = {};
@@ -155,6 +155,8 @@ publicApi.get('/settings', async (c) => {
     dashboard_banner_type: settings.dashboard_banner_type || '3d_mesh',
     dashboard_banner_image_url: settings.dashboard_banner_image_url || '',
     restrict_mimos_email_only: settings.restrict_mimos_email_only !== 'false',
+    homepage_aurora_enabled: settings.homepage_aurora_enabled !== 'false',
+    homepage_aurora_preset: settings.homepage_aurora_preset || 'ocean_aurora',
   });
 });
 
