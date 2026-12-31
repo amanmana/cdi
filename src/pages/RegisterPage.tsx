@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { DISABLE_TURNSTILE } from '../config/features';
+import { DISABLE_TURNSTILE, ENABLE_AURORA_BG } from '../config/features';
 import { OrgSelector, OrgSelection } from '../components/OrgSelector';
+import { SilkAuroraBackground, AuroraPresetId } from '../components/SilkAuroraBackground';
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
@@ -22,6 +23,38 @@ export const RegisterPage: React.FC = () => {
   const [turnstileToken, setTurnstileToken] = useState(DISABLE_TURNSTILE ? 'demo_turnstile_pass_token' : '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [auroraSettings, setAuroraSettings] = useState<{ enabled: boolean; preset: AuroraPresetId }>(() => {
+    try {
+      const cached = localStorage.getItem('cdi_aurora_settings');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return {
+          enabled: parsed.enabled !== false,
+          preset: (parsed.preset || 'ocean_aurora') as AuroraPresetId,
+        };
+      }
+    } catch {}
+    return { enabled: ENABLE_AURORA_BG, preset: 'ocean_aurora' };
+  });
+  const isAuroraActive = ENABLE_AURORA_BG && auroraSettings.enabled;
+
+  useEffect(() => {
+    fetch('/api/public/settings')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data) {
+          const nextAurora = {
+            enabled: data.homepage_aurora_enabled !== false,
+            preset: (data.homepage_aurora_preset || 'ocean_aurora') as AuroraPresetId,
+          };
+          setAuroraSettings(nextAurora);
+          try {
+            localStorage.setItem('cdi_aurora_settings', JSON.stringify(nextAurora));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,8 +110,27 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4.25rem)] flex items-center justify-center bg-slate-50/50 p-4 md:p-8 antialiased">
-      <div className="max-w-xl w-full bg-white rounded-[2.5rem] shadow-2xl border border-slate-100/80 p-8 md:p-12 space-y-6 text-center">
+    <div
+      className={`relative min-h-[calc(100vh-4.25rem)] flex items-center justify-center p-4 md:p-8 antialiased ${
+        isAuroraActive ? 'bg-[#eef1f4]' : 'bg-slate-50/50'
+      }`}
+    >
+      {isAuroraActive && <SilkAuroraBackground preset={auroraSettings.preset} />}
+
+      <div
+        className={`relative z-10 max-w-xl w-full ${
+          isAuroraActive
+            ? 'p-2 sm:p-2.5 rounded-[2.9rem] bg-white/30 backdrop-blur-md border border-white/55 shadow-[0_28px_60px_-24px_rgba(30,20,120,0.48)]'
+            : ''
+        }`}
+      >
+        <div
+          className={`w-full bg-white p-8 md:p-12 space-y-6 text-center ${
+            isAuroraActive
+              ? 'rounded-[2.4rem] border border-white/80 shadow-xl shadow-indigo-950/15'
+              : 'rounded-[2.5rem] shadow-2xl border border-slate-100/80'
+          }`}
+        >
         {/* Title & Subtitle */}
         <div>
           <h1 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight">
@@ -216,6 +268,7 @@ export const RegisterPage: React.FC = () => {
             Privacy Policy
           </Link>.
         </p>
+        </div>
       </div>
     </div>
   );
