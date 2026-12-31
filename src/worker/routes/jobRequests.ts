@@ -163,6 +163,87 @@ async function notifyClientOnHold({
   }
 }
 
+async function notifyClientCompletion({
+  clientEmail,
+  clientName,
+  ticketNo,
+  title,
+  unit,
+  completedBy,
+  notes,
+  origin,
+  env,
+}: {
+  clientEmail: string;
+  clientName: string;
+  ticketNo: string;
+  title: string;
+  unit?: string;
+  completedBy?: string;
+  notes?: string;
+  origin: string;
+  env?: MailerEnv;
+}) {
+  if (!clientEmail) return;
+
+  const trackUrl = `${origin}/track/${ticketNo}`;
+
+  const emailHtml = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"><title>Job Request Completed</title></head>
+    <body style="margin:0; padding:0; background-color:#f8fafc; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;">
+      <div style="display:none; max-height:0px; overflow:hidden;">
+        Good news! Your job request #${ticketNo} (${title}) has been completed.
+      </div>
+      <div style="max-width: 580px; margin: 20px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 20px; background-color: #ffffff;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+          <tr>
+            <td bgcolor="#059669" style="background-color: #059669; background-image: linear-gradient(135deg, #059669, #10b981); padding: 28px; text-align: center; border-radius: 16px;">
+              <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">JOB REQUEST COMPLETED</h1>
+              <p style="color: #d1fae5; margin: 6px 0 0 0; font-size: 12px; font-weight: 600;">Corporate Communication &amp; Identity Portal</p>
+            </td>
+          </tr>
+        </table>
+        <div style="padding: 24px 8px; text-align: left; color: #1e293b;">
+          <p style="font-size: 14px; color: #475569;">Hello <strong>${clientName || 'Valued Client'}</strong>,</p>
+          <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+            We are pleased to inform you that your job request has been <strong>marked as completed</strong> by our team.
+          </p>
+
+          <div style="background-color: #ecfdf5; border-left: 4px solid #10b981; padding: 16px; border-radius: 12px; margin: 20px 0;">
+            <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Ticket Number:</strong> <span style="color: #059669; font-weight: 800;">#${ticketNo}</span></p>
+            <p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Project Title:</strong> ${title}</p>
+            ${unit ? `<p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Service Unit:</strong> ${unit}</p>` : ''}
+            ${completedBy ? `<p style="margin: 0 0 6px 0; font-size: 13px;"><strong>Finalized By:</strong> ${completedBy}</p>` : ''}
+            ${notes ? `<p style="margin: 6px 0 0 0; font-size: 13px; color: #047857;"><strong>Completion Notes:</strong> ${notes}</p>` : ''}
+          </div>
+
+          <div style="text-align: center; margin: 28px 0;">
+            <a href="${trackUrl}" style="background-color: #059669; color: #ffffff; padding: 14px 28px; text-decoration: none; font-weight: 800; font-size: 14px; border-radius: 12px; display: inline-block; box-shadow: 0 4px 12px rgba(5,150,105,0.25);">
+              View Completed Ticket &rarr;
+            </a>
+          </div>
+          <hr style="border: 0; border-top: 1px solid #f1f5f9; margin: 24px 0;" />
+          <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">Thank you for working with Corporate Communication &amp; Identity (CCI).</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  try {
+    await sendGmail({
+      to: clientEmail,
+      subject: `[COMPLETED] Job Request #${ticketNo} - ${title}`,
+      html: emailHtml,
+      env,
+    });
+  } catch (err) {
+    console.error('Failed to dispatch completion email to client:', err);
+  }
+}
+
 async function notifyStaffAssignment({
   staffEmail,
   staffName,
@@ -3334,6 +3415,21 @@ jobRequestsRouter.post('/:id/complete', async (c) => {
      VALUES (?, 'COMPLETE', ?, ?, ?, ?, ?)`
   ).bind(request.id, user.id, user.name, fromStep, newStepName, comment || (isMultiUnit ? 'Multi-Unit project force completed by Admin' : 'Project completed')).run();
 
+  if (request.status !== 'completed' && request.client_email) {
+    const origin = c.req.header('origin') || 'https://ccirequest.com';
+    await notifyClientCompletion({
+      clientEmail: request.client_email,
+      clientName: request.client_name,
+      ticketNo: request.ticket_no,
+      title: request.title,
+      unit: request.unit,
+      completedBy: user.name,
+      notes: comment || undefined,
+      origin,
+      env: c.env,
+    });
+  }
+
   return c.json({ success: true, message: 'Project marked as completed.' });
 });
 
@@ -3421,6 +3517,18 @@ jobRequestsRouter.post('/:id/change-status', async (c) => {
       managerName: user.name,
       managerUnit: user.unit,
       reason: reason || 'Project temporarily placed on hold by Manager',
+      origin,
+      env: c.env,
+    });
+  } else if (new_status === 'completed' && request.status !== 'completed' && request.client_email) {
+    await notifyClientCompletion({
+      clientEmail: request.client_email,
+      clientName: request.client_name,
+      ticketNo: request.ticket_no,
+      title: request.title,
+      unit: request.unit,
+      completedBy: user.name,
+      notes: reason || undefined,
       origin,
       env: c.env,
     });
@@ -4597,6 +4705,22 @@ jobRequestsRouter.post('/:id/mark-done', async (c) => {
       await db.prepare(`
         UPDATE job_requests SET status = 'completed', current_step_name = 'Completed', updated_at = CURRENT_TIMESTAMP WHERE id = ?
       `).bind(request.id).run();
+    }
+
+    // Automatically email the client when all assigned staff finish and the job reaches 100% Completed
+    if (request.status !== 'completed' && request.client_email) {
+      const origin = c.req.header('origin') || 'https://ccirequest.com';
+      await notifyClientCompletion({
+        clientEmail: request.client_email,
+        clientName: request.client_name,
+        ticketNo: request.ticket_no,
+        title: request.title,
+        unit: request.unit,
+        completedBy: user.name,
+        notes: comment || undefined,
+        origin,
+        env: c.env,
+      });
     }
   } else {
     // If this is an Inter-Unit job, automatically advance the active turn to the remaining pending collaborator

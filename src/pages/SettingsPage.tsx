@@ -1175,6 +1175,82 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Automated Email Triggers Matrix (1-14 Reference Table) */}
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                    <ClipboardList className="w-4 h-4 text-blue-600" />
+                    <span>Automated Email Triggers Reference Matrix (14 Events)</span>
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Senarai lengkap semua acara aliran kerja yang menghantar notifikasi e-mel secara automatik.
+                  </p>
+                </div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 self-start sm:self-center">
+                  Synced with Master Switch
+                </span>
+              </div>
+
+              <div className="overflow-x-auto rounded-2xl border border-slate-200/80">
+                <table className="table table-xs w-full">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-wider border-b border-slate-200">
+                      <th className="w-8 text-center">#</th>
+                      <th>Workflow Event / Trigger</th>
+                      <th>Recipient(s)</th>
+                      <th>Subject Tag</th>
+                      <th className="text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {[
+                      { no: 1, event: 'Client submits Public Job Request', recipient: 'Manager / Head Unit / Staff (per routing) + Client', tag: '[NEW JOB REQUEST] & [CONFIRMATION]', alwaysOn: false },
+                      { no: 2, event: 'Manager / Head Unit rejects project', recipient: 'Client', tag: '[CANCELLED]', alwaysOn: false },
+                      { no: 3, event: 'Manager sets On Hold (Pending) or Cancel', recipient: 'Client', tag: '[ON HOLD] / [CANCELLED]', alwaysOn: false },
+                      { no: 4, event: 'Manager approves request → route to Unit', recipient: 'Head Unit', tag: '[APPROVED - ASSIGN STAFF]', alwaysOn: false },
+                      { no: 5, event: 'Head Unit assigns job to Staff', recipient: 'Assigned Staff', tag: '[NEW ASSIGNMENT]', alwaysOn: false },
+                      { no: 6, event: 'Staff invites / assigns team member', recipient: 'Newly Added Staff Member', tag: '[NEW ASSIGNMENT]', alwaysOn: false },
+                      { no: 7, event: 'Manager / Head Unit creates Internal Job / Direct Task', recipient: 'Assigned Head Unit / Staff', tag: '[NEW ASSIGNMENT]', alwaysOn: false },
+                      { no: 8, event: 'Manager / Head Unit creates Inter-Unit Request (#IU)', recipient: 'Target Unit Head (+ Origin Specialist)', tag: '[INTER-UNIT REQUEST]', alwaysOn: false },
+                      { no: 9, event: 'Manager / Head Unit / Staff updates Manage Team', recipient: 'Newly Added Staff Team', tag: '[NEW ASSIGNMENT]', alwaysOn: false },
+                      { no: 10, event: 'Manager / Head Unit / Staff requests Unit Assistance', recipient: 'Target Head Unit', tag: '[ASSISTANCE REQUEST]', alwaysOn: false },
+                      { no: 11, event: 'Target Head Unit approves / declines Unit Assistance', recipient: 'Assigned Target Staff / Original Requester', tag: '[NEW ASSIGNMENT] / [Assistance Declined]', alwaysOn: false },
+                      { no: 12, event: 'Job Completed (100% Finished / Finalized)', recipient: 'Client', tag: '[COMPLETED]', alwaysOn: false },
+                      { no: 13, event: 'MI-HUB Event Sync (Email / Power Automate mode)', recipient: 'Configured MI-HUB Sync Email', tag: 'MI-HUB Event Sync', alwaysOn: true },
+                      { no: 14, event: 'Forgot Password / Reset Request', recipient: 'Requesting User / Admin', tag: 'Password Reset Request', alwaysOn: true },
+                    ].map((row) => (
+                      <tr key={row.no} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="text-center font-extrabold text-slate-400">{row.no}</td>
+                        <td className="font-bold text-slate-800">{row.event}</td>
+                        <td className="text-slate-600 font-medium">{row.recipient}</td>
+                        <td>
+                          <span className="inline-block font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200/80">
+                            {row.tag}
+                          </span>
+                        </td>
+                        <td className="text-right">
+                          {row.alwaysOn ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
+                              Always Active
+                            </span>
+                          ) : emailEnabled ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Active
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-600 border border-rose-200">
+                              Paused
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
               <span className="text-xs text-slate-400">Remember to click save to record email settings.</span>
               <button
