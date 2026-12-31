@@ -48,7 +48,6 @@ export const SettingsPage: React.FC = () => {
     setSearchParams({ tab: tabId });
   };
   const [appName, setAppName] = useState('CCI Job Request & Approval System');
-  const [appEmail, setAppEmail] = useState('admin@example.com');
   const [primaryColor, setPrimaryColor] = useState('#4f46e5');
   const [navbarBrandName, setNavbarBrandName] = useState('Corporate Communication & Identity');
   const [heroBadgeText, setHeroBadgeText] = useState('Corporate Communication & Identity Portal');
@@ -110,7 +109,6 @@ export const SettingsPage: React.FC = () => {
       .then((res) => res.json())
       .then((data) => {
         if (data.app_name) setAppName(data.app_name);
-        if (data.app_email) setAppEmail(data.app_email);
         if (data.primary_color) setPrimaryColor(data.primary_color);
         if (data.navbar_brand_name) setNavbarBrandName(data.navbar_brand_name);
         if (data.hero_badge_text) setHeroBadgeText(data.hero_badge_text);
@@ -191,7 +189,6 @@ export const SettingsPage: React.FC = () => {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         app_name: appName,
-        app_email: appEmail,
         primary_color: primaryColor,
         navbar_brand_name: navbarBrandName.trim() || 'Corporate Communication & Identity',
         hero_badge_text: heroBadgeText.trim() || 'Corporate Communication & Identity Portal',
@@ -542,7 +539,7 @@ export const SettingsPage: React.FC = () => {
                 <span>General App Settings & Branding</span>
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Configure application name, system contact email, and primary branding color.
+                Configure application name, primary branding color, and public frontpage copy.
               </p>
             </div>
 
@@ -556,19 +553,6 @@ export const SettingsPage: React.FC = () => {
                   required
                   value={appName}
                   onChange={(e) => setAppName(e.target.value)}
-                  className="input input-bordered input-sm bg-slate-50 border-slate-200 rounded-xl w-full h-11 text-sm font-medium focus:bg-white focus:border-blue-600"
-                />
-              </div>
-
-              <div className="form-control">
-                <label className="label text-xs font-bold text-slate-700 uppercase tracking-wider py-1">
-                  Admin System Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={appEmail}
-                  onChange={(e) => setAppEmail(e.target.value)}
                   className="input input-bordered input-sm bg-slate-50 border-slate-200 rounded-xl w-full h-11 text-sm font-medium focus:bg-white focus:border-blue-600"
                 />
               </div>
