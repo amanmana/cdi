@@ -2533,15 +2533,7 @@ export const PublicHome: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div
-          className={
-            ENABLE_AURORA_BG
-              ? 'bg-white/75 backdrop-blur-md rounded-2xl border border-white/60 px-6 py-4 shadow-sm'
-              : ''
-          }
-        >
-          <Footer />
-        </div>
+        <Footer lightOnDark={ENABLE_AURORA_BG} />
       </div>
 
       {/* PRE-SUBMIT REVIEW SUMMARY MODAL (Text-Only Scannable Overview) */}
